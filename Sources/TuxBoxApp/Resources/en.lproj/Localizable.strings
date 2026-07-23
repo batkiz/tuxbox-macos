@@ -100,3 +100,11 @@
 "%@ disabled" = "%@ disabled";
 "Renamed profile" = "Renamed profile";
 "Driver command completed" = "Driver command completed";
+"Keyboard Output" = "Keyboard Output";
+"Karabiner VirtualHIDDevice" = "Karabiner VirtualHIDDevice";
+"Unavailable" = "Unavailable";
+"Connecting" = "Connecting";
+"Ready" = "Ready";
+"Virtual HID is required for a held TourBox modifier to combine with a physical trackpad or mouse click." = "Virtual HID is required for a held TourBox modifier to combine with a physical trackpad or mouse click.";
+"Download VirtualHIDDevice" = "Download VirtualHIDDevice";
+"Refresh Status" = "Refresh Status";

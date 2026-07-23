@@ -19,6 +19,25 @@ struct SettingsView: View {
                     action: model.requestAccessibility
                 )
             }
+            Section(appLocalized("Keyboard Output")) {
+                LabeledContent(appLocalized("Karabiner VirtualHIDDevice")) {
+                    Text(appLocalized(model.virtualHIDState.description))
+                        .foregroundStyle(model.virtualHIDState == .ready ? .green : .orange)
+                }
+                Text(appLocalized(
+                    "Virtual HID is required for a held TourBox modifier to combine with a physical trackpad or mouse click."
+                ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button(appLocalized("Download VirtualHIDDevice")) {
+                        model.openKarabinerVirtualHIDDownload()
+                    }
+                    Button(appLocalized("Refresh Status")) {
+                        model.refreshVirtualHIDStatus()
+                    }
+                }
+            }
             Section(appLocalized("Configuration")) {
                 Text(appLocalized("Profiles are shared with the Python driver at ~/.config/tuxbox/profiles."))
                     .foregroundStyle(.secondary)
@@ -26,7 +45,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 260)
+        .frame(width: 520, height: 410)
         .padding()
+        .onAppear { model.refreshVirtualHIDStatus() }
     }
 }

@@ -135,3 +135,57 @@ import Testing
         .release([.key("KEY_LEFTMETA")]),
     ])
 }
+
+@Test func virtualHIDEmitterKeepsCommandInKeyboardReports() {
+    let sender = RecordingVirtualHIDSender(shouldSucceed: true)
+    let quartz = RecordingInputEmitter()
+    let emitter = VirtualHIDInputEmitter(virtualHID: sender, quartz: quartz)
+
+    emitter.press([.key("KEY_LEFTMETA")], modifierDelayMS: 0)
+    emitter.press([.key("KEY_C")], modifierDelayMS: 0)
+    emitter.release([.key("KEY_C")])
+    emitter.release([.key("KEY_LEFTMETA")])
+
+    #expect(sender.reports == [
+        .init(modifiers: 1 << 3, keys: []),
+        .init(modifiers: 1 << 3, keys: [0x06]),
+        .init(modifiers: 1 << 3, keys: []),
+        .init(modifiers: 0, keys: []),
+    ])
+    #expect(quartz.records.isEmpty)
+}
+
+@Test func virtualHIDEmitterFallsBackToQuartzWhenHelperIsUnavailable() {
+    let sender = RecordingVirtualHIDSender(shouldSucceed: false)
+    let quartz = RecordingInputEmitter()
+    let emitter = VirtualHIDInputEmitter(virtualHID: sender, quartz: quartz)
+
+    emitter.press([.key("KEY_A")], modifierDelayMS: 0)
+    emitter.release([.key("KEY_A")])
+
+    #expect(quartz.records == [
+        .press([.key("KEY_A")]),
+        .release([.key("KEY_A")]),
+    ])
+}
+
+private final class RecordingVirtualHIDSender: VirtualHIDKeyboardSending {
+    struct Report: Equatable {
+        var modifiers: UInt8
+        var keys: Set<UInt16>
+    }
+
+    let shouldSucceed: Bool
+    var reports: [Report] = []
+    var state: VirtualHIDState { shouldSucceed ? .ready : .unavailable }
+
+    init(shouldSucceed: Bool) {
+        self.shouldSucceed = shouldSucceed
+    }
+
+    func sendKeyboardReport(modifiers: UInt8, keys: Set<UInt16>) -> Bool {
+        guard shouldSucceed else { return false }
+        reports.append(.init(modifiers: modifiers, keys: keys))
+        return true
+    }
+}

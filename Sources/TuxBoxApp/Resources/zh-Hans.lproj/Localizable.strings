@@ -100,3 +100,11 @@
 "%@ disabled" = "已停用 %@";
 "Renamed profile" = "已重命名配置方案";
 "Driver command completed" = "驱动命令执行完成";
+"Keyboard Output" = "键盘输出";
+"Karabiner VirtualHIDDevice" = "Karabiner VirtualHIDDevice";
+"Unavailable" = "不可用";
+"Connecting" = "正在连接";
+"Ready" = "已就绪";
+"Virtual HID is required for a held TourBox modifier to combine with a physical trackpad or mouse click." = "要让 TourBox 上按住的修饰键与真实触摸板或鼠标点击组合，必须使用虚拟 HID 键盘。";
+"Download VirtualHIDDevice" = "下载 VirtualHIDDevice";
+"Refresh Status" = "刷新状态";

@@ -5,7 +5,7 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
     public var onProfileChange: ((Profile) -> Void)?
 
     private let store: ConfigStore
-    private let emitter: QuartzInputEmitter
+    private let emitter: VirtualHIDInputEmitter
     private let monitor = ForegroundAppMonitor()
     private let usb: USBTransport
     private let ble = BLETransport()
@@ -17,7 +17,7 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
         self.store = store
         configuration = try store.load()
         activeProfile = configuration.defaultProfile
-        emitter = QuartzInputEmitter()
+        emitter = VirtualHIDInputEmitter()
         engine = ButtonEventEngine(
             profile: activeProfile,
             emitter: emitter,
@@ -37,6 +37,7 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
             onStatus?("Accessibility permission is required to emit keyboard and mouse input.")
             _ = QuartzInputEmitter.requestAccessibilityPermission()
         }
+        onStatus?("Virtual HID keyboard: \(emitter.virtualHIDState.description)")
         monitor.start()
         usb.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in

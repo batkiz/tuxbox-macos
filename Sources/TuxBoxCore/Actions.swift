@@ -13,7 +13,7 @@ public enum InputAtom: Equatable, Sendable {
         guard case .key(let name) = self else { return false }
         return [
             "KEY_LEFTMETA", "KEY_LEFTSHIFT", "KEY_LEFTALT", "KEY_LEFTCTRL",
-            "KEY_RIGHTSHIFT", "KEY_RIGHTALT", "KEY_RIGHTCTRL",
+            "KEY_RIGHTMETA", "KEY_RIGHTSHIFT", "KEY_RIGHTALT", "KEY_RIGHTCTRL",
         ].contains(name)
     }
 }

@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "TuxBoxCore", targets: ["TuxBoxCore"]),
         .executable(name: "TuxBoxDriver", targets: ["TuxBoxDriver"]),
+        .executable(name: "TuxBoxVirtualHIDHelper", targets: ["TuxBoxVirtualHIDHelper"]),
         .executable(name: "TuxBoxApp", targets: ["TuxBoxApp"]),
     ],
     targets: [
@@ -23,6 +24,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "TuxBoxDriver",
+            dependencies: ["TuxBoxCore"]
+        ),
+        .executableTarget(
+            name: "TuxBoxVirtualHIDHelper",
             dependencies: ["TuxBoxCore"]
         ),
         .executableTarget(

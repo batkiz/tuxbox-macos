@@ -29,5 +29,13 @@ ditto "${PROJECT_DIR}/dist/TuxBox Driver.app" "${DRIVER_APP}"
 /bin/launchctl bootstrap "gui/$(id -u)" "${PLIST}"
 
 echo "Installed ${GUI_APP}"
+if [[ -x "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/MacOS/Karabiner-VirtualHIDDevice-Manager" ]]; then
+    "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/MacOS/Karabiner-VirtualHIDDevice-Manager" activate || true
+else
+    echo "Karabiner VirtualHIDDevice is not installed."
+    echo "Download it from https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/releases/latest"
+fi
+echo "To enable physical modifier behavior, explicitly run:"
+echo "  ./Scripts/install-virtualhid-helper.sh"
 echo "Grant Bluetooth and Accessibility permission when macOS prompts."
 open "${GUI_APP}"

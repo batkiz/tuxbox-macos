@@ -10,6 +10,7 @@ final class AppModel: ObservableObject {
     @Published var selectedComboModifier: Control = .top
     @Published var status = ""
     @Published var driverRunning = false
+    @Published var virtualHIDState: VirtualHIDState = .unavailable
 
     private let store = ConfigStore()
     private let service = DriverService()
@@ -17,6 +18,7 @@ final class AppModel: ObservableObject {
     init() {
         load()
         refreshDriverStatus()
+        refreshVirtualHIDStatus()
     }
 
     var selectedProfileIndex: Int? {
@@ -250,6 +252,17 @@ final class AppModel: ObservableObject {
         driverRunning = service.isRunning
     }
 
+    func refreshVirtualHIDStatus() {
+        virtualHIDState = VirtualHIDHelperClient().state
+    }
+
+    func openKarabinerVirtualHIDDownload() {
+        guard let url = URL(
+            string: "https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/releases/latest"
+        ) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     private func sortProfiles() {
         profiles.sort {
             if $0.name == "default" { return true }
@@ -261,7 +274,10 @@ final class AppModel: ObservableObject {
     private func performService(_ action: () throws -> Void) {
         do {
             try action()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refreshDriverStatus() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                self.refreshDriverStatus()
+                self.refreshVirtualHIDStatus()
+            }
             status = appLocalized("Driver command completed")
         } catch {
             status = error.localizedDescription

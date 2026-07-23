@@ -16,6 +16,7 @@ private final class KarabinerVirtualHIDService {
     private var socketFD: Int32 = -1
     private var keyboardReady = false
     private var requestID: UInt64 = 0
+    private var heartbeatGeneration: UInt64 = 0
 
     var isReady: Bool {
         stateLock.lock()
@@ -66,8 +67,31 @@ private final class KarabinerVirtualHIDService {
         stateLock.lock()
         socketFD = fd
         keyboardReady = false
+        heartbeatGeneration &+= 1
+        let generation = heartbeatGeneration
         stateLock.unlock()
+        startHeartbeat(fd: fd, generation: generation)
         return true
+    }
+
+    private func startHeartbeat(fd: Int32, generation: UInt64) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            while true {
+                // Karabiner 8.0 uses a 5-second per-read timeout and its
+                // official client sends heartbeats every 3 seconds.
+                Thread.sleep(forTimeInterval: 3)
+                guard let self else { return }
+                self.stateLock.lock()
+                let stillConnected =
+                    self.socketFD == fd && self.heartbeatGeneration == generation
+                self.stateLock.unlock()
+                guard stillConnected else { return }
+                guard self.sendSimpleFrame(fd: fd, type: 0) else {
+                    NSLog("[TuxBox VirtualHID] Heartbeat failed")
+                    return
+                }
+            }
+        }
     }
 
     private func initializeKeyboard() -> Bool {
@@ -171,6 +195,7 @@ private final class KarabinerVirtualHIDService {
         let fd = socketFD
         socketFD = -1
         keyboardReady = false
+        heartbeatGeneration &+= 1
         stateLock.unlock()
         if fd >= 0 { close(fd) }
     }

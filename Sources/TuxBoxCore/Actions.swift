@@ -50,19 +50,3 @@ public protocol InputEmitting: AnyObject {
     func tap(_ atoms: [InputAtom], modifierDelayMS: Int)
     func releaseAll()
 }
-
-public final class RecordingInputEmitter: InputEmitting {
-    public enum Record: Equatable {
-        case press([InputAtom])
-        case release([InputAtom])
-        case tap([InputAtom])
-        case releaseAll
-    }
-
-    public private(set) var records: [Record] = []
-    public init() {}
-    public func press(_ atoms: [InputAtom], modifierDelayMS: Int) { records.append(.press(atoms)) }
-    public func release(_ atoms: [InputAtom]) { records.append(.release(atoms)) }
-    public func tap(_ atoms: [InputAtom], modifierDelayMS: Int) { records.append(.tap(atoms)) }
-    public func releaseAll() { records.append(.releaseAll) }
-}

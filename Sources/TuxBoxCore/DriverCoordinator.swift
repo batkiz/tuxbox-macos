@@ -33,11 +33,7 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
     }
 
     public func start() {
-        if !QuartzInputEmitter.isAccessibilityTrusted {
-            onStatus?("Accessibility permission is required to emit keyboard and mouse input.")
-            _ = QuartzInputEmitter.requestAccessibilityPermission()
-        }
-        onStatus?("Virtual HID keyboard: \(emitter.virtualHIDState.description)")
+        onStatus?("Virtual HID: \(emitter.virtualHIDState.description)")
         monitor.start()
         usb.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in

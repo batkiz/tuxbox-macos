@@ -15,14 +15,16 @@ public enum VirtualHIDState: Equatable, Sendable {
     }
 }
 
-public protocol VirtualHIDKeyboardSending: AnyObject {
+public protocol VirtualHIDReportSending: AnyObject {
     var state: VirtualHIDState { get }
     func sendKeyboardReport(modifiers: UInt8, keys: Set<UInt16>) -> Bool
+    func sendConsumerReport(keys: Set<UInt16>) -> Bool
+    func sendPointingReport(buttons: UInt32, vertical: Int8, horizontal: Int8) -> Bool
 }
 
 /// Client for TuxBox's narrow, per-user bridge to Karabiner's root-only
-/// VirtualHIDDevice service. The bridge accepts keyboard reports only.
-public final class VirtualHIDHelperClient: VirtualHIDKeyboardSending {
+/// VirtualHIDDevice service.
+public final class VirtualHIDHelperClient: VirtualHIDReportSending {
     public static let socketPath = "/Library/Application Support/TuxBox/virtualhid.sock"
 
     private let lock = NSLock()
@@ -34,10 +36,6 @@ public final class VirtualHIDHelperClient: VirtualHIDKeyboardSending {
         lock.lock()
         disconnectLocked()
         lock.unlock()
-    }
-
-    public static var isHelperInstalled: Bool {
-        FileManager.default.fileExists(atPath: socketPath)
     }
 
     public var state: VirtualHIDState {
@@ -63,11 +61,40 @@ public final class VirtualHIDHelperClient: VirtualHIDKeyboardSending {
             body.append(UInt8(truncatingIfNeeded: key))
             body.append(UInt8(truncatingIfNeeded: key >> 8))
         }
-        guard writeRequestLocked(body), let response = readExactLocked(count: 1) else {
-            disconnectLocked()
-            return false
+        return sendLocked(body)
+    }
+
+    @discardableResult
+    public func sendConsumerReport(keys: Set<UInt16>) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard keys.count <= 32, connectLocked() else { return false }
+
+        var body: [UInt8] = [2]
+        let paddedKeys = Array(keys.sorted()) + Array(repeating: 0, count: 32 - keys.count)
+        for key in paddedKeys {
+            body.append(UInt8(truncatingIfNeeded: key))
+            body.append(UInt8(truncatingIfNeeded: key >> 8))
         }
-        return response[0] == 1
+        return sendLocked(body)
+    }
+
+    @discardableResult
+    public func sendPointingReport(buttons: UInt32, vertical: Int8, horizontal: Int8) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard connectLocked() else { return false }
+
+        let body: [UInt8] = [
+            3,
+            UInt8(truncatingIfNeeded: buttons),
+            UInt8(truncatingIfNeeded: buttons >> 8),
+            UInt8(truncatingIfNeeded: buttons >> 16),
+            UInt8(truncatingIfNeeded: buttons >> 24),
+            UInt8(bitPattern: vertical),
+            UInt8(bitPattern: horizontal),
+        ]
+        return sendLocked(body)
     }
 
     private func connectLocked() -> Bool {
@@ -94,6 +121,14 @@ public final class VirtualHIDHelperClient: VirtualHIDKeyboardSending {
         ]
         packet.append(contentsOf: body)
         return writeAll(socketFD, bytes: packet)
+    }
+
+    private func sendLocked(_ body: [UInt8]) -> Bool {
+        guard writeRequestLocked(body), let response = readExactLocked(count: 1) else {
+            disconnectLocked()
+            return false
+        }
+        return response[0] == 1
     }
 
     private func readExactLocked(count: Int) -> [UInt8]? {

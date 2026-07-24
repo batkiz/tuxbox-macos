@@ -6,33 +6,17 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section(appLocalized("Permissions")) {
-                LabeledContent(appLocalized("Accessibility")) {
-                    Text(appLocalized(QuartzInputEmitter.isAccessibilityTrusted ? "Granted" : "Required"))
-                        .foregroundStyle(QuartzInputEmitter.isAccessibilityTrusted ? .green : .orange)
-                }
-                Text(appLocalized("TuxBox and the background driver require separate permission entries."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button(
-                    appLocalized("Request Accessibility for TuxBox and Driver"),
-                    action: model.requestAccessibility
-                )
-            }
-            Section(appLocalized("Keyboard Output")) {
+            Section(appLocalized("Virtual HID Output")) {
                 LabeledContent(appLocalized("Karabiner VirtualHIDDevice")) {
                     Text(appLocalized(model.virtualHIDState.description))
                         .foregroundStyle(model.virtualHIDState == .ready ? .green : .orange)
                 }
                 Text(appLocalized(
-                    "Virtual HID is required for a held TourBox modifier to combine with a physical trackpad or mouse click."
+                    "All keyboard, mouse, scroll, and media actions use Karabiner VirtualHIDDevice."
                 ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
-                    Button(appLocalized("Download VirtualHIDDevice")) {
-                        model.openKarabinerVirtualHIDDownload()
-                    }
                     Button(appLocalized("Refresh Status")) {
                         model.refreshVirtualHIDStatus()
                     }
@@ -45,7 +29,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 410)
+        .frame(width: 520, height: 300)
         .padding()
         .onAppear { model.refreshVirtualHIDStatus() }
     }

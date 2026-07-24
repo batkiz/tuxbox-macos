@@ -1,21 +1,15 @@
 import Foundation
 
-/// Uses a real virtual HID keyboard when the privileged helper is ready, while
-/// retaining Quartz for pointer, scroll, media, and unsupported keyboard events.
+/// Emits every supported action through Karabiner VirtualHIDDevice.
 public final class VirtualHIDInputEmitter: InputEmitting {
-    private let virtualHID: any VirtualHIDKeyboardSending
-    private let quartz: any InputEmitting
+    private let virtualHID: any VirtualHIDReportSending
     private var modifiers: UInt8 = 0
-    private var keys: Set<UInt16> = []
-    private var virtualHeldNames: Set<String> = []
-    private var quartzHeldNames: Set<String> = []
+    private var keyboardKeys: Set<UInt16> = []
+    private var consumerKeys: Set<UInt16> = []
+    private var mouseButtons: UInt32 = 0
 
-    public init(
-        virtualHID: any VirtualHIDKeyboardSending = VirtualHIDHelperClient(),
-        quartz: any InputEmitting = QuartzInputEmitter()
-    ) {
+    public init(virtualHID: any VirtualHIDReportSending = VirtualHIDHelperClient()) {
         self.virtualHID = virtualHID
-        self.quartz = quartz
     }
 
     public var virtualHIDState: VirtualHIDState { virtualHID.state }
@@ -41,58 +35,72 @@ public final class VirtualHIDInputEmitter: InputEmitting {
 
     public func releaseAll() {
         modifiers = 0
-        keys.removeAll()
-        virtualHeldNames.removeAll()
+        keyboardKeys.removeAll()
+        consumerKeys.removeAll()
+        mouseButtons = 0
         _ = virtualHID.sendKeyboardReport(modifiers: 0, keys: [])
-        quartzHeldNames.removeAll()
-        quartz.releaseAll()
+        _ = virtualHID.sendConsumerReport(keys: [])
+        _ = virtualHID.sendPointingReport(buttons: 0, vertical: 0, horizontal: 0)
     }
 
     private func pressAtom(_ atom: InputAtom) {
-        guard case .key(let name) = atom,
-              let hid = Self.hidKeys[name] else {
-            quartz.press([atom], modifierDelayMS: 0)
-            return
-        }
-
-        let previousModifiers = modifiers
-        let previousKeys = keys
-        if let mask = hid.modifierMask {
-            modifiers |= mask
-        } else if let usage = hid.usage {
-            keys.insert(usage)
-        }
-
-        if virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keys) {
-            virtualHeldNames.insert(name)
-        } else {
-            modifiers = previousModifiers
-            keys = previousKeys
-            quartzHeldNames.insert(name)
-            quartz.press([atom], modifierDelayMS: 0)
+        switch atom {
+        case .key(let name):
+            if let hid = Self.keyboardKeys[name] {
+                if let mask = hid.modifierMask {
+                    modifiers |= mask
+                } else if let usage = hid.usage {
+                    keyboardKeys.insert(usage)
+                }
+                _ = virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys)
+            } else if let usage = Self.consumerUsages[name] {
+                consumerKeys.insert(usage)
+                _ = virtualHID.sendConsumerReport(keys: consumerKeys)
+            }
+        case .mouseButton(let button):
+            mouseButtons |= Self.buttonMask(button)
+            _ = virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0)
+        case .scroll(let vertical, let horizontal):
+            _ = virtualHID.sendPointingReport(
+                buttons: mouseButtons,
+                vertical: Self.clampedInt8(vertical),
+                horizontal: Self.clampedInt8(horizontal)
+            )
         }
     }
 
     private func releaseAtom(_ atom: InputAtom) {
-        guard case .key(let name) = atom else {
-            quartz.release([atom])
-            return
+        switch atom {
+        case .key(let name):
+            if let hid = Self.keyboardKeys[name] {
+                if let mask = hid.modifierMask {
+                    modifiers &= ~mask
+                } else if let usage = hid.usage {
+                    keyboardKeys.remove(usage)
+                }
+                _ = virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys)
+            } else if let usage = Self.consumerUsages[name] {
+                consumerKeys.remove(usage)
+                _ = virtualHID.sendConsumerReport(keys: consumerKeys)
+            }
+        case .mouseButton(let button):
+            mouseButtons &= ~Self.buttonMask(button)
+            _ = virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0)
+        case .scroll:
+            break
         }
-        if quartzHeldNames.remove(name) != nil {
-            quartz.release([atom])
-            return
+    }
+
+    private static func buttonMask(_ button: MouseButton) -> UInt32 {
+        switch button {
+        case .left: 1 << 0
+        case .right: 1 << 1
+        case .middle: 1 << 2
         }
-        guard virtualHeldNames.remove(name) != nil,
-              let hid = Self.hidKeys[name] else {
-            quartz.release([atom])
-            return
-        }
-        if let mask = hid.modifierMask {
-            modifiers &= ~mask
-        } else if let usage = hid.usage {
-            keys.remove(usage)
-        }
-        _ = virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keys)
+    }
+
+    private static func clampedInt8(_ value: Int32) -> Int8 {
+        Int8(clamping: value)
     }
 
     private struct HIDKey {
@@ -104,7 +112,7 @@ public final class VirtualHIDInputEmitter: InputEmitting {
     }
 
     // USB HID Usage Tables, Keyboard/Keypad page (0x07).
-    private static let hidKeys: [String: HIDKey] = {
+    private static let keyboardKeys: [String: HIDKey] = {
         var result: [String: HIDKey] = [
             "KEY_LEFTCTRL": .modifier(1 << 0),
             "KEY_LEFTSHIFT": .modifier(1 << 1),
@@ -148,4 +156,16 @@ public final class VirtualHIDInputEmitter: InputEmitting {
         }
         return result
     }()
+
+    // USB HID Consumer page (0x0c).
+    private static let consumerUsages: [String: UInt16] = [
+        "KEY_BRIGHTNESSUP": 0x006f,
+        "KEY_BRIGHTNESSDOWN": 0x0070,
+        "KEY_NEXTSONG": 0x00b5,
+        "KEY_PREVIOUSSONG": 0x00b6,
+        "KEY_PLAYPAUSE": 0x00cd,
+        "KEY_MUTE": 0x00e2,
+        "KEY_VOLUMEUP": 0x00e9,
+        "KEY_VOLUMEDOWN": 0x00ea,
+    ]
 }

@@ -57,22 +57,6 @@ public struct DriverService {
         try start()
     }
 
-    public func requestAccessibilityPermission() throws {
-        _ = QuartzInputEmitter.requestAccessibilityPermission()
-        if processID == nil {
-            try start()
-            for _ in 0..<20 where processID == nil {
-                usleep(50_000)
-            }
-        }
-        guard let pid = processID else {
-            throw POSIXError(.ESRCH)
-        }
-        guard kill(pid, SIGUSR1) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ESRCH)
-        }
-    }
-
     private var isLoaded: Bool {
         (try? runLaunchctl(["print", Self.launchdTarget])) != nil
     }

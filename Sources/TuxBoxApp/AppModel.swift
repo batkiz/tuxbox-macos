@@ -235,15 +235,6 @@ final class AppModel: ObservableObject {
         selectedProfile = profile
     }
 
-    func requestAccessibility() {
-        do {
-            try service.requestAccessibilityPermission()
-            status = appLocalized("Accessibility permission requested for TuxBox and TuxBox Driver")
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
     func startDriver() { performService { try service.start() } }
     func stopDriver() { performService { try service.stop() } }
     func restartDriver() { performService { try service.restart() } }
@@ -254,13 +245,6 @@ final class AppModel: ObservableObject {
 
     func refreshVirtualHIDStatus() {
         virtualHIDState = VirtualHIDHelperClient().state
-    }
-
-    func openKarabinerVirtualHIDDownload() {
-        guard let url = URL(
-            string: "https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/releases/latest"
-        ) else { return }
-        NSWorkspace.shared.open(url)
     }
 
     private func sortProfiles() {

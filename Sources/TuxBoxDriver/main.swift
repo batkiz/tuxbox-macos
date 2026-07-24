@@ -1,4 +1,3 @@
-import AppKit
 import Darwin
 import Foundation
 import TuxBoxCore
@@ -14,8 +13,6 @@ do {
 
 signal(SIGHUP, SIG_IGN)
 let reloadSignal = DispatchSource.makeSignalSource(signal: SIGHUP, queue: .main)
-signal(SIGUSR1, SIG_IGN)
-let accessibilitySignal = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
 
 do {
     let coordinator = try DriverCoordinator()
@@ -24,14 +21,6 @@ do {
     }
     reloadSignal.setEventHandler { coordinator.reload() }
     reloadSignal.resume()
-    accessibilitySignal.setEventHandler {
-        let trusted = QuartzInputEmitter.requestAccessibilityPermission()
-        NSLog(
-            "[TuxBox] Accessibility permission %@",
-            trusted ? "already granted" : "requested for TuxBox Driver"
-        )
-    }
-    accessibilitySignal.resume()
     coordinator.start()
 
     atexit {

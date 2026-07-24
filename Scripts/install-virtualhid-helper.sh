@@ -9,7 +9,8 @@ INSTALL_UID="$(id -u)"
 
 if [[ "${1:-}" != "--yes" ]]; then
     echo "This installs a persistent root LaunchDaemon."
-    echo "It accepts keyboard HID reports only from uid ${INSTALL_UID} and forwards them"
+    echo "It accepts fixed keyboard, consumer, and pointing reports from uid ${INSTALL_UID}"
+    echo "and forwards them"
     echo "to Karabiner VirtualHIDDevice's root-only service."
     read "REPLY?Continue? [y/N] "
     [[ "${REPLY:l}" == "y" ]] || exit 1
@@ -34,9 +35,3 @@ sudo install -o root -g wheel -m 644 "${PLIST_TEMP}" "${PLIST}"
 sudo /bin/launchctl bootstrap system "${PLIST}"
 
 echo "Installed TuxBox VirtualHID helper for uid ${INSTALL_UID}."
-if [[ -x "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/MacOS/Karabiner-VirtualHIDDevice-Manager" ]]; then
-    "/Applications/.Karabiner-VirtualHIDDevice-Manager.app/Contents/MacOS/Karabiner-VirtualHIDDevice-Manager" activate || true
-else
-    echo "Karabiner VirtualHIDDevice is still required:"
-    echo "https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/releases/latest"
-fi

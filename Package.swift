@@ -16,9 +16,7 @@ let package = Package(
             name: "TuxBoxCore",
             linkerSettings: [
                 .linkedFramework("AppKit"),
-                .linkedFramework("ApplicationServices"),
                 .linkedFramework("CoreBluetooth"),
-                .linkedFramework("CoreGraphics"),
                 .linkedFramework("IOKit"),
             ]
         ),

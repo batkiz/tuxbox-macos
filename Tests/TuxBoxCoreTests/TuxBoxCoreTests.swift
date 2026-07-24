@@ -137,55 +137,103 @@ import Testing
 }
 
 @Test func virtualHIDEmitterKeepsCommandInKeyboardReports() {
-    let sender = RecordingVirtualHIDSender(shouldSucceed: true)
-    let quartz = RecordingInputEmitter()
-    let emitter = VirtualHIDInputEmitter(virtualHID: sender, quartz: quartz)
+    let sender = RecordingVirtualHIDSender()
+    let emitter = VirtualHIDInputEmitter(virtualHID: sender)
 
     emitter.press([.key("KEY_LEFTMETA")], modifierDelayMS: 0)
     emitter.press([.key("KEY_C")], modifierDelayMS: 0)
     emitter.release([.key("KEY_C")])
     emitter.release([.key("KEY_LEFTMETA")])
 
-    #expect(sender.reports == [
+    #expect(sender.keyboardReports == [
         .init(modifiers: 1 << 3, keys: []),
         .init(modifiers: 1 << 3, keys: [0x06]),
         .init(modifiers: 1 << 3, keys: []),
         .init(modifiers: 0, keys: []),
     ])
-    #expect(quartz.records.isEmpty)
 }
 
-@Test func virtualHIDEmitterFallsBackToQuartzWhenHelperIsUnavailable() {
-    let sender = RecordingVirtualHIDSender(shouldSucceed: false)
-    let quartz = RecordingInputEmitter()
-    let emitter = VirtualHIDInputEmitter(virtualHID: sender, quartz: quartz)
+@Test func virtualHIDEmitterSendsConsumerAndPointingReports() {
+    let sender = RecordingVirtualHIDSender()
+    let emitter = VirtualHIDInputEmitter(virtualHID: sender)
 
-    emitter.press([.key("KEY_A")], modifierDelayMS: 0)
-    emitter.release([.key("KEY_A")])
+    emitter.press([.key("KEY_VOLUMEUP")], modifierDelayMS: 0)
+    emitter.release([.key("KEY_VOLUMEUP")])
+    emitter.press([.mouseButton(.left)], modifierDelayMS: 0)
+    emitter.release([.mouseButton(.left)])
+    emitter.tap([.scroll(vertical: 1, horizontal: -1)], modifierDelayMS: 0)
 
-    #expect(quartz.records == [
-        .press([.key("KEY_A")]),
-        .release([.key("KEY_A")]),
+    #expect(sender.consumerReports == [
+        [0x00e9],
+        [],
+    ])
+    #expect(sender.pointingReports == [
+        .init(buttons: 1, vertical: 0, horizontal: 0),
+        .init(buttons: 0, vertical: 0, horizontal: 0),
+        .init(buttons: 0, vertical: 1, horizontal: -1),
     ])
 }
 
-private final class RecordingVirtualHIDSender: VirtualHIDKeyboardSending {
-    struct Report: Equatable {
+private final class RecordingVirtualHIDSender: VirtualHIDReportSending {
+    struct KeyboardReport: Equatable {
         var modifiers: UInt8
         var keys: Set<UInt16>
     }
 
-    let shouldSucceed: Bool
-    var reports: [Report] = []
-    var state: VirtualHIDState { shouldSucceed ? .ready : .unavailable }
-
-    init(shouldSucceed: Bool) {
-        self.shouldSucceed = shouldSucceed
+    struct PointingReport: Equatable {
+        var buttons: UInt32
+        var vertical: Int8
+        var horizontal: Int8
     }
 
+    var keyboardReports: [KeyboardReport] = []
+    var consumerReports: [Set<UInt16>] = []
+    var pointingReports: [PointingReport] = []
+    var state: VirtualHIDState { .ready }
+
     func sendKeyboardReport(modifiers: UInt8, keys: Set<UInt16>) -> Bool {
-        guard shouldSucceed else { return false }
-        reports.append(.init(modifiers: modifiers, keys: keys))
+        keyboardReports.append(.init(modifiers: modifiers, keys: keys))
         return true
+    }
+
+    func sendConsumerReport(keys: Set<UInt16>) -> Bool {
+        consumerReports.append(keys)
+        return true
+    }
+
+    func sendPointingReport(buttons: UInt32, vertical: Int8, horizontal: Int8) -> Bool {
+        pointingReports.append(.init(
+            buttons: buttons,
+            vertical: vertical,
+            horizontal: horizontal
+        ))
+        return true
+    }
+}
+
+private final class RecordingInputEmitter: InputEmitting {
+    enum Record: Equatable {
+        case press([InputAtom])
+        case release([InputAtom])
+        case tap([InputAtom])
+        case releaseAll
+    }
+
+    private(set) var records: [Record] = []
+
+    func press(_ atoms: [InputAtom], modifierDelayMS: Int) {
+        records.append(.press(atoms))
+    }
+
+    func release(_ atoms: [InputAtom]) {
+        records.append(.release(atoms))
+    }
+
+    func tap(_ atoms: [InputAtom], modifierDelayMS: Int) {
+        records.append(.tap(atoms))
+    }
+
+    func releaseAll() {
+        records.append(.releaseAll)
     }
 }

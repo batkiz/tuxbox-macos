@@ -15,13 +15,14 @@ private final class KarabinerVirtualHIDService {
     private let writeLock = NSLock()
     private var socketFD: Int32 = -1
     private var keyboardReady = false
+    private var pointingReady = false
     private var requestID: UInt64 = 0
     private var heartbeatGeneration: UInt64 = 0
 
     var isReady: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return socketFD >= 0 && keyboardReady
+        return socketFD >= 0 && keyboardReady && pointingReady
     }
 
     func start() {
@@ -32,7 +33,7 @@ private final class KarabinerVirtualHIDService {
 
     @discardableResult
     func postKeyboard(modifiers: UInt8, keys: [UInt16]) -> Bool {
-        guard isReady, keys.count <= 32 else { return false }
+        guard keyboardIsReady, keys.count <= 32 else { return false }
         var report: [UInt8] = [1, modifiers, 0]
         let padded = keys + Array(repeating: 0, count: 32 - keys.count)
         for key in padded {
@@ -42,11 +43,36 @@ private final class KarabinerVirtualHIDService {
         return sendRequest(command: 6, data: report)
     }
 
+    @discardableResult
+    func postConsumer(keys: [UInt16]) -> Bool {
+        guard keyboardIsReady, keys.count <= 32 else { return false }
+        var report: [UInt8] = [2]
+        let padded = keys + Array(repeating: 0, count: 32 - keys.count)
+        for key in padded {
+            report.append(UInt8(truncatingIfNeeded: key))
+            report.append(UInt8(truncatingIfNeeded: key >> 8))
+        }
+        return sendRequest(command: 7, data: report)
+    }
+
+    @discardableResult
+    func postPointing(buttons: UInt32, vertical: Int8, horizontal: Int8) -> Bool {
+        guard pointingIsReady else { return false }
+        var report: [UInt8] = []
+        report.appendLittleEndian(buttons)
+        report.append(0) // x
+        report.append(0) // y
+        report.append(UInt8(bitPattern: vertical))
+        report.append(UInt8(bitPattern: horizontal))
+        return sendRequest(command: 11, data: report)
+    }
+
     private func connectionLoop() {
         while true {
             if connectToKarabiner() {
                 NSLog("[TuxBox VirtualHID] Connected to Karabiner service")
                 _ = initializeKeyboard()
+                _ = initializePointing()
                 readLoop()
             }
             setDisconnected()
@@ -67,6 +93,7 @@ private final class KarabinerVirtualHIDService {
         stateLock.lock()
         socketFD = fd
         keyboardReady = false
+        pointingReady = false
         heartbeatGeneration &+= 1
         let generation = heartbeatGeneration
         stateLock.unlock()
@@ -102,6 +129,22 @@ private final class KarabinerVirtualHIDService {
         parameters.appendLittleEndian(UInt64(0x27db))
         parameters.appendLittleEndian(UInt64(0))
         return sendRequest(command: 0, data: parameters)
+    }
+
+    private func initializePointing() -> Bool {
+        sendRequest(command: 3, data: [])
+    }
+
+    private var keyboardIsReady: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return socketFD >= 0 && keyboardReady
+    }
+
+    private var pointingIsReady: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return socketFD >= 0 && pointingReady
     }
 
     private func sendRequest(command: UInt8, data: [UInt8]) -> Bool {
@@ -165,6 +208,14 @@ private final class KarabinerVirtualHIDService {
                 if changed {
                     NSLog("[TuxBox VirtualHID] Keyboard %@", value ? "ready" : "not ready")
                 }
+            } else if type == 5 {
+                stateLock.lock()
+                let changed = pointingReady != value
+                pointingReady = value
+                stateLock.unlock()
+                if changed {
+                    NSLog("[TuxBox VirtualHID] Pointing %@", value ? "ready" : "not ready")
+                }
             } else if type == 3, value {
                 NSLog("[TuxBox VirtualHID] Karabiner driver version mismatch")
             }
@@ -195,6 +246,7 @@ private final class KarabinerVirtualHIDService {
         let fd = socketFD
         socketFD = -1
         keyboardReady = false
+        pointingReady = false
         heartbeatGeneration &+= 1
         stateLock.unlock()
         if fd >= 0 { close(fd) }
@@ -248,10 +300,12 @@ private final class TuxBoxBridgeServer {
             }
             disableSIGPIPE(client)
             DispatchQueue.global(qos: .userInitiated).async { [karabiner] in
-                let sentReport = self.handle(client)
+                let sentReports = self.handle(client)
                 close(client)
-                if sentReport {
+                if sentReports {
                     _ = karabiner.postKeyboard(modifiers: 0, keys: [])
+                    _ = karabiner.postConsumer(keys: [])
+                    _ = karabiner.postPointing(buttons: 0, vertical: 0, horizontal: 0)
                 }
             }
         }
@@ -278,6 +332,28 @@ private final class TuxBoxBridgeServer {
                     if key != 0 { keys.append(key) }
                 }
                 success = karabiner.postKeyboard(modifiers: modifiers, keys: keys)
+                sentReport = sentReport || success
+            case 2:
+                guard body.count == 65 else { return sentReport }
+                var keys: [UInt16] = []
+                for offset in stride(from: 1, to: 65, by: 2) {
+                    let key = UInt16(body[offset]) | UInt16(body[offset + 1]) << 8
+                    if key != 0 { keys.append(key) }
+                }
+                success = karabiner.postConsumer(keys: keys)
+                sentReport = sentReport || success
+            case 3:
+                guard body.count == 7 else { return sentReport }
+                let buttons =
+                    UInt32(body[1])
+                    | UInt32(body[2]) << 8
+                    | UInt32(body[3]) << 16
+                    | UInt32(body[4]) << 24
+                success = karabiner.postPointing(
+                    buttons: buttons,
+                    vertical: Int8(bitPattern: body[5]),
+                    horizontal: Int8(bitPattern: body[6])
+                )
                 sentReport = sentReport || success
             default:
                 return sentReport

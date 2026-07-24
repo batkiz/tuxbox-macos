@@ -243,7 +243,8 @@ struct ContentView: View {
                             title: appLocalized("Combination action"),
                             action: Binding(
                                 get: {
-                                    let modifier = profile.modifierButtons.contains(model.selectedComboModifier)
+                                    let modifier =
+                                        profile.modifierButtons.contains(model.selectedComboModifier)
                                         ? model.selectedComboModifier
                                         : profile.modifierButtons.sorted { $0.rawValue < $1.rawValue }[0]
                                     let key = profile.comboKey(modifier: modifier, control: model.selectedControl)

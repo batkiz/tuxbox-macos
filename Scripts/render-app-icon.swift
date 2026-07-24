@@ -1,5 +1,4 @@
 #!/usr/bin/swift
-
 import AppKit
 import Foundation
 
@@ -18,7 +17,7 @@ let renditions = [
     IconRendition(filename: "icon_256x256.png", pixels: 256),
     IconRendition(filename: "icon_256x256@2x.png", pixels: 512),
     IconRendition(filename: "icon_512x512.png", pixels: 512),
-    IconRendition(filename: "icon_512x512@2x.png", pixels: 1024),
+    IconRendition(filename: "icon_512x512@2x.png", pixels: 1024)
 ]
 
 guard CommandLine.arguments.count == 3 else {
@@ -41,18 +40,20 @@ try FileManager.default.createDirectory(
 
 func render(_ rendition: IconRendition) throws {
     let pixels = rendition.pixels
-    guard let bitmap = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: pixels,
-        pixelsHigh: pixels,
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
-    ) else {
+    guard
+        let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixels,
+            pixelsHigh: pixels,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )
+    else {
         throw NSError(domain: "TuxBoxIcon", code: 1)
     }
 
@@ -68,8 +69,8 @@ func render(_ rendition: IconRendition) throws {
     NSColor(red: 0.36, green: 0.36, blue: 0.76, alpha: 1).setFill()
     canvas.fill()
 
-    let background = NSGradient(colorsAndLocations:
-        (NSColor(red: 0.43, green: 0.43, blue: 0.84, alpha: 1), 0),
+    let background = NSGradient(
+        colorsAndLocations: (NSColor(red: 0.43, green: 0.43, blue: 0.84, alpha: 1), 0),
         (NSColor(red: 0.34, green: 0.34, blue: 0.70, alpha: 1), 0.62),
         (NSColor(red: 0.29, green: 0.29, blue: 0.62, alpha: 1), 1)
     )
@@ -77,8 +78,8 @@ func render(_ rendition: IconRendition) throws {
 
     let glowRect = canvas.insetBy(dx: -CGFloat(pixels) * 0.12, dy: -CGFloat(pixels) * 0.12)
         .offsetBy(dx: -CGFloat(pixels) * 0.18, dy: CGFloat(pixels) * 0.23)
-    let glow = NSGradient(colorsAndLocations:
-        (NSColor(red: 0.60, green: 0.58, blue: 1.0, alpha: 0.20), 0),
+    let glow = NSGradient(
+        colorsAndLocations: (NSColor(red: 0.60, green: 0.58, blue: 1.0, alpha: 0.20), 0),
         (NSColor(red: 0.60, green: 0.58, blue: 1.0, alpha: 0), 1)
     )
     glow?.draw(in: NSBezierPath(ovalIn: glowRect), relativeCenterPosition: .zero)
@@ -108,10 +109,12 @@ func render(_ rendition: IconRendition) throws {
 
     NSGraphicsContext.restoreGraphicsState()
 
-    guard let png = bitmap.representation(
-        using: NSBitmapImageRep.FileType.png,
-        properties: [:]
-    ) else {
+    guard
+        let png = bitmap.representation(
+            using: NSBitmapImageRep.FileType.png,
+            properties: [:]
+        )
+    else {
         throw NSError(domain: "TuxBoxIcon", code: 3)
     }
     try png.write(to: outputURL.appendingPathComponent(rendition.filename))

@@ -35,7 +35,7 @@ struct ActionMappingEditor: View {
         ("Control", "KEY_LEFTCTRL"),
         ("Option", "KEY_LEFTALT"),
         ("Shift", "KEY_LEFTSHIFT"),
-        ("Command", "KEY_LEFTMETA"),
+        ("Command", "KEY_LEFTMETA")
     ]
 
     private static let keyOptions: [KeyOption] = {
@@ -72,7 +72,7 @@ struct ActionMappingEditor: View {
             KeyOption(label: ".", value: "KEY_DOT"),
             KeyOption(label: "/", value: "KEY_SLASH"),
             KeyOption(label: "\\", value: "KEY_BACKSLASH"),
-            KeyOption(label: "`", value: "KEY_GRAVE"),
+            KeyOption(label: "`", value: "KEY_GRAVE")
         ]
         options += (1...19).map { KeyOption(label: "F\($0)", value: "KEY_F\($0)") }
         options += [
@@ -83,7 +83,7 @@ struct ActionMappingEditor: View {
             KeyOption(label: "Previous Track", value: "KEY_PREVIOUSSONG"),
             KeyOption(label: "Next Track", value: "KEY_NEXTSONG"),
             KeyOption(label: "Brightness Up", value: "KEY_BRIGHTNESSUP"),
-            KeyOption(label: "Brightness Down", value: "KEY_BRIGHTNESSDOWN"),
+            KeyOption(label: "Brightness Down", value: "KEY_BRIGHTNESSDOWN")
         ]
         return options
     }()
@@ -95,7 +95,7 @@ struct ActionMappingEditor: View {
         MouseOption(label: "Scroll Right", value: "REL_HWHEEL:1"),
         MouseOption(label: "Left Click", value: "BTN_LEFT"),
         MouseOption(label: "Right Click", value: "BTN_RIGHT"),
-        MouseOption(label: "Middle Click", value: "BTN_MIDDLE"),
+        MouseOption(label: "Middle Click", value: "BTN_MIDDLE")
     ]
 
     let title: String
@@ -136,9 +136,10 @@ struct ActionMappingEditor: View {
                         .frame(minWidth: 150)
                     }
                     if keyboardKeyBinding.wrappedValue.isEmpty,
-                       Self.modifiers.contains(where: {
-                           Self.parts(of: action.wrappedValue).contains($0.value)
-                       }) {
+                        Self.modifiers.contains(where: {
+                            Self.parts(of: action.wrappedValue).contains($0.value)
+                        })
+                    {
                         Text(appLocalized("Hold this TourBox control to use the selected keyboard modifiers."))
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -39,13 +39,19 @@ public final class ButtonEventEngine {
     public private(set) var profile: Profile
     public var defaultModifierDelayMS: Int
     public var onMappingTriggered: ((MappingTrigger) -> Void)?
+
     private let emitter: InputEmitting
+    private let lock = NSLock()
+
     private var activeModifiers: Set<Control> = []
-    private var modifierWasUsed: Set<Control> = []
     private var activeActions: [Control: [InputAtom]] = [:]
-    private var activeCombos: [Control: [InputAtom]] = [:]
+    /// Combo keyed by the non-modifier control; tracks which modifier owns it.
+    private var activeCombos: [Control: (modifier: Control, atoms: [InputAtom])] = [:]
     private var activeModifierBases: [Control: [InputAtom]] = [:]
     private var lastPress: [Control: TimeInterval] = [:]
+    /// Controls currently participating in an active combo — used to
+    /// suppress spurious on‑release when the modifier is released first.
+    private var controlsInCombo: Set<Control> = []
 
     public init(profile: Profile, emitter: InputEmitting, defaultModifierDelayMS: Int = 0) {
         self.profile = profile
@@ -53,8 +59,12 @@ public final class ButtonEventEngine {
         self.defaultModifierDelayMS = defaultModifierDelayMS
     }
 
+    // MARK: - Public API (thread-safe)
+
     public func setProfile(_ profile: Profile) {
-        reset()
+        lock.lock()
+        defer { lock.unlock() }
+        resetLocked()
         self.profile = profile
     }
 
@@ -63,53 +73,74 @@ public final class ButtonEventEngine {
         handle(control: event.control, pressed: event.pressed, timestamp: timestamp)
     }
 
-    public func handle(control: Control, pressed: Bool, timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    public func handle(control: Control, pressed: Bool, timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime)
+    {
+        lock.lock()
+        defer { lock.unlock() }
         if profile.modifierButtons.contains(control) {
-            handleModifier(control, pressed: pressed)
+            handleModifierLocked(control, pressed: pressed)
         } else {
-            handleRegular(control, pressed: pressed, timestamp: timestamp)
+            handleRegularLocked(control, pressed: pressed, timestamp: timestamp)
         }
     }
 
     public func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        resetLocked()
+    }
+
+    // MARK: - Internal (caller must hold `lock`)
+
+    private func resetLocked() {
         emitter.releaseAll()
         activeModifiers.removeAll()
-        modifierWasUsed.removeAll()
         activeActions.removeAll()
         activeCombos.removeAll()
         activeModifierBases.removeAll()
         lastPress.removeAll()
+        controlsInCombo.removeAll()
     }
 
     private var delay: Int { profile.modifierDelayMS ?? defaultModifierDelayMS }
 
-    private func handleModifier(_ control: Control, pressed: Bool) {
+    private func handleModifierLocked(_ control: Control, pressed: Bool) {
         if pressed {
             guard !activeModifiers.contains(control) else { return }
             activeModifiers.insert(control)
-            modifierWasUsed.remove(control)
             let atoms = ActionParser.parse(profile.modifierBaseActions[control] ?? "none")
             guard !atoms.isEmpty else { return }
             activeModifierBases[control] = atoms
             emitter.press(atoms, modifierDelayMS: delay)
-            report(control: control, action: profile.modifierBaseActions[control] ?? "none", kind: .modifierBase)
+            report(
+                control: control,
+                action: profile.modifierBaseActions[control] ?? "none",
+                kind: .modifierBase
+            )
         } else {
             guard activeModifiers.remove(control) != nil else { return }
-            for (_, atoms) in activeCombos { emitter.release(atoms) }
-            activeCombos.removeAll()
+            // Only release combos that belong to *this* modifier.
+            for (comboControl, entry) in activeCombos where entry.modifier == control {
+                emitter.release(entry.atoms)
+                activeCombos.removeValue(forKey: comboControl)
+                // Keep the marker until the combo control itself is released,
+                // otherwise its normal on-release action would fire.
+            }
             if let atoms = activeModifierBases.removeValue(forKey: control) {
                 emitter.release(atoms)
             }
-            modifierWasUsed.remove(control)
         }
     }
 
-    private func handleRegular(_ control: Control, pressed: Bool, timestamp: TimeInterval) {
-        if let modifier = activeModifiers.first {
+    private func handleRegularLocked(_ control: Control, pressed: Bool, timestamp: TimeInterval) {
+        // Look for a matching combo across all active modifiers (deterministic order).
+        let sortedModifiers = activeModifiers.sorted(by: { $0.rawValue < $1.rawValue })
+        for modifier in sortedModifiers {
             let comboKey = profile.comboKey(modifier: modifier, control: control)
             if let action = profile.modifierMappings[comboKey],
-               !ActionParser.parse(action).isEmpty {
-                handleCombo(control, modifier: modifier, action: action, pressed: pressed)
+                !ActionParser.parse(action).isEmpty
+            {
+                handleComboLocked(control, modifier: modifier, action: action, pressed: pressed)
                 return
             }
         }
@@ -129,7 +160,8 @@ public final class ButtonEventEngine {
             let doubleAction = profile.doublePressActions[control]
             let threshold = Double(profile.doubleClickTimeoutMS) / 1_000
             if let previous = lastPress[control], timestamp - previous <= threshold,
-               let doubleAction, !ActionParser.parse(doubleAction).isEmpty {
+                let doubleAction, !ActionParser.parse(doubleAction).isEmpty
+            {
                 if let atoms = activeActions.removeValue(forKey: control) { emitter.release(atoms) }
                 let atoms = ActionParser.parse(doubleAction)
                 emitter.press(atoms, modifierDelayMS: delay)
@@ -140,13 +172,19 @@ public final class ButtonEventEngine {
             }
             lastPress[control] = timestamp
             if profile.onReleaseControls.contains(control) { return }
-            releaseOtherButtons(except: control)
+            releaseOtherButtonsLocked(except: control)
             let atoms = ActionParser.parse(profile.mappings[control] ?? "none")
             guard !atoms.isEmpty else { return }
             emitter.press(atoms, modifierDelayMS: delay)
             report(control: control, action: profile.mappings[control] ?? "none", kind: .regular)
             activeActions[control] = atoms
         } else {
+            // If this control was part of a combo whose modifier was already
+            // released, skip on‑release to avoid double‑firing.
+            if controlsInCombo.contains(control) {
+                controlsInCombo.remove(control)
+                return
+            }
             if profile.onReleaseControls.contains(control) {
                 let action = profile.mappings[control] ?? "none"
                 let atoms = ActionParser.parse(action)
@@ -160,28 +198,41 @@ public final class ButtonEventEngine {
         }
     }
 
-    private func handleCombo(_ control: Control, modifier: Control, action: String, pressed: Bool) {
+    private func handleComboLocked(_ control: Control, modifier: Control, action: String, pressed: Bool) {
         if pressed {
-            modifierWasUsed.insert(modifier)
             if let base = activeModifierBases.removeValue(forKey: modifier) { emitter.release(base) }
             let atoms = ActionParser.parse(action)
             if control.isRotary {
                 emitter.tap(atoms, modifierDelayMS: delay)
             } else {
                 emitter.press(atoms, modifierDelayMS: delay)
-                activeCombos[control] = atoms
+                activeCombos[control] = (modifier, atoms)
+                controlsInCombo.insert(control)
             }
             report(
                 control: control,
                 action: action,
                 kind: .modifierCombination(modifier: modifier)
             )
-        } else if let atoms = activeCombos.removeValue(forKey: control) {
-            emitter.release(atoms)
+        } else if let entry = activeCombos.removeValue(forKey: control) {
+            emitter.release(entry.atoms)
+            controlsInCombo.remove(control)
+            // Restore the modifier base action when the combo button is released
+            // while the modifier is still being held.
+            let comboModifier = entry.modifier
+            if activeModifiers.contains(comboModifier) {
+                let baseAtoms = ActionParser.parse(
+                    profile.modifierBaseActions[comboModifier] ?? "none"
+                )
+                if !baseAtoms.isEmpty {
+                    activeModifierBases[comboModifier] = baseAtoms
+                    emitter.press(baseAtoms, modifierDelayMS: delay)
+                }
+            }
         }
     }
 
-    private func releaseOtherButtons(except control: Control) {
+    private func releaseOtherButtonsLocked(except control: Control) {
         for (other, atoms) in activeActions
         where other != control && !atoms.allSatisfy(\.isModifier) {
             emitter.release(atoms)

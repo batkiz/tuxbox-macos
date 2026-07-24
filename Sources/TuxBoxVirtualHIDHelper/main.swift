@@ -60,8 +60,8 @@ private final class KarabinerVirtualHIDService {
         guard pointingIsReady else { return false }
         var report: [UInt8] = []
         report.appendLittleEndian(buttons)
-        report.append(0) // x
-        report.append(0) // y
+        report.append(0)  // x
+        report.append(0)  // y
         report.append(UInt8(bitPattern: vertical))
         report.append(UInt8(bitPattern: horizontal))
         return sendRequest(command: 11, data: report)
@@ -84,9 +84,13 @@ private final class KarabinerVirtualHIDService {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         disableSIGPIPE(fd)
-        guard withUnixAddress(path: Constants.karabinerSocket, { address, length in
-            Darwin.connect(fd, address, length)
-        }) == 0 else {
+        guard
+            withUnixAddress(
+                path: Constants.karabinerSocket,
+                { address, length in
+                    Darwin.connect(fd, address, length)
+                }) == 0
+        else {
             close(fd)
             return false
         }
@@ -173,7 +177,8 @@ private final class KarabinerVirtualHIDService {
             guard fd >= 0, let header = readExact(fd: fd, count: 4) else { return }
             let length = Int(header.bigEndianUInt32)
             guard length > 0, length <= Constants.maxFrameSize + 9,
-                  let body = readExact(fd: fd, count: length) else {
+                let body = readExact(fd: fd, count: length)
+            else {
                 return
             }
             switch body[0] {
@@ -273,14 +278,19 @@ private final class TuxBoxBridgeServer {
 
         listenFD = socket(AF_UNIX, SOCK_STREAM, 0)
         guard listenFD >= 0 else { throw POSIXError.current }
-        guard withUnixAddress(path: Constants.bridgeSocket, { address, length in
-            Darwin.bind(listenFD, address, length)
-        }) == 0 else {
+        guard
+            withUnixAddress(
+                path: Constants.bridgeSocket,
+                { address, length in
+                    Darwin.bind(listenFD, address, length)
+                }) == 0
+        else {
             throw POSIXError.current
         }
         guard chown(Constants.bridgeSocket, allowedUID, gid_t.max) == 0,
-              chmod(Constants.bridgeSocket, S_IRUSR | S_IWUSR) == 0,
-              listen(listenFD, 4) == 0 else {
+            chmod(Constants.bridgeSocket, S_IRUSR | S_IWUSR) == 0,
+            listen(listenFD, 4) == 0
+        else {
             throw POSIXError.current
         }
         NSLog("[TuxBox VirtualHID] Listening for uid %u", allowedUID)
@@ -316,7 +326,8 @@ private final class TuxBoxBridgeServer {
         while let header = readExact(fd: fd, count: 2) {
             let length = Int(UInt16(header[0]) << 8 | UInt16(header[1]))
             guard length > 0, length <= 128,
-                  let body = readExact(fd: fd, count: length) else {
+                let body = readExact(fd: fd, count: length)
+            else {
                 return sentReport
             }
             let success: Bool
@@ -464,8 +475,9 @@ guard geteuid() == 0 else {
     exit(77)
 }
 guard let uidIndex = CommandLine.arguments.firstIndex(of: "--allowed-uid"),
-      CommandLine.arguments.indices.contains(uidIndex + 1),
-      let allowedUID = uid_t(CommandLine.arguments[uidIndex + 1]) else {
+    CommandLine.arguments.indices.contains(uidIndex + 1),
+    let allowedUID = uid_t(CommandLine.arguments[uidIndex + 1])
+else {
     fputs("Usage: TuxBoxVirtualHIDHelper --allowed-uid <uid>\n", stderr)
     exit(64)
 }

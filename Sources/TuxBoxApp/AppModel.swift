@@ -156,9 +156,10 @@ final class AppModel: ObservableObject {
 
     func renameSelectedProfile(to name: String) {
         guard let index = selectedProfileIndex,
-              profiles[index].name != "default",
-              ConfigStore.isValidProfileName(name),
-              !profiles.contains(where: { $0.name == name }) else { return }
+            profiles[index].name != "default",
+            ConfigStore.isValidProfileName(name),
+            !profiles.contains(where: { $0.name == name })
+        else { return }
         let oldName = profiles[index].name
         do {
             try store.deleteProfile(named: oldName)
@@ -217,7 +218,8 @@ final class AppModel: ObservableObject {
 
     func setComboAction(_ value: String) {
         guard var profile = selectedProfile else { return }
-        let modifier = profile.modifierButtons.contains(selectedComboModifier)
+        let modifier =
+            profile.modifierButtons.contains(selectedComboModifier)
             ? selectedComboModifier
             : profile.modifierButtons.sorted { $0.rawValue < $1.rawValue }.first
         guard let modifier else { return }
@@ -229,7 +231,8 @@ final class AppModel: ObservableObject {
 
     func useFrontmostApplication() {
         guard var profile = selectedProfile,
-              let app = NSWorkspace.shared.frontmostApplication else { return }
+            let app = NSWorkspace.shared.frontmostApplication
+        else { return }
         profile.appID = app.bundleIdentifier ?? ""
         profile.windowClass = app.localizedName ?? ""
         selectedProfile = profile

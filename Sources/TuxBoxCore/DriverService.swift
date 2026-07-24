@@ -17,8 +17,9 @@ public struct DriverService {
 
     public var processID: pid_t? {
         guard let text = try? String(contentsOf: Self.pidURL, encoding: .utf8),
-              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              kill(pid, 0) == 0 else {
+            let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+            kill(pid, 0) == 0
+        else {
             return nil
         }
         return pid

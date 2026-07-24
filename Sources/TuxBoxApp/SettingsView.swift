@@ -11,11 +11,13 @@ struct SettingsView: View {
                     Text(appLocalized(model.virtualHIDState.description))
                         .foregroundStyle(model.virtualHIDState == .ready ? .green : .orange)
                 }
-                Text(appLocalized(
-                    "All keyboard, mouse, scroll, and media actions use Karabiner VirtualHIDDevice."
-                ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    appLocalized(
+                        "All keyboard, mouse, scroll, and media actions use Karabiner VirtualHIDDevice."
+                    )
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 HStack {
                     Button(appLocalized("Refresh Status")) {
                         model.refreshVirtualHIDStatus()

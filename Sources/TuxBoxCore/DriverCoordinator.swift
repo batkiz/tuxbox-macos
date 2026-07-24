@@ -26,6 +26,9 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
         usb = USBTransport(path: configuration.device.usbPort)
         usb.delegate = self
         ble.delegate = self
+        emitter.onSendFailure = { [weak self] detail in
+            self?.onStatus?("HID send failed: \(detail)")
+        }
         engine.onMappingTriggered = { [weak self] trigger in
             self?.onStatus?("Mapping: \(trigger.inputDescription) -> \(trigger.action)")
         }
@@ -57,9 +60,10 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
         do {
             configuration = try store.load()
             engine.defaultModifierDelayMS = configuration.device.modifierDelayMS
-            activeProfile = configuration.profiles.first(where: {
-                $0.name == activeProfile.name && ($0.enabled || $0.name == "default")
-            })
+            activeProfile =
+                configuration.profiles.first(where: {
+                    $0.name == activeProfile.name && ($0.enabled || $0.name == "default")
+                })
                 ?? configuration.defaultProfile
             engine.setProfile(activeProfile)
             sendHaptics()
@@ -76,21 +80,37 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
 
     public func transport(_ transport: AnyObject, didChange state: TransportState) {
         if transport === usb {
-            if case .connected = state {
+            switch state {
+            case .connected:
+                engine.reset()
                 ble.stop()
                 sendHaptics()
-            } else if case .searching = state, case .stopped = ble.state {
-                ble.start()
+            case .searching, .failed, .stopped:
+                engine.reset()
+                if case .searching = state, case .stopped = ble.state {
+                    ble.start()
+                }
+            case .connecting:
+                break
             }
             onStatus?("USB: \(state.description)")
         } else {
-            if case .connected = state { sendHaptics() }
+            switch state {
+            case .connected:
+                engine.reset()
+                sendHaptics()
+            case .searching, .failed, .stopped:
+                engine.reset()
+            case .connecting:
+                break
+            }
             onStatus?("Bluetooth: \(state.description)")
         }
     }
 
     private func selectProfile(for window: WindowInfo) {
-        let match = configuration.profiles.first { $0.name != "default" && $0.matches(window) }
+        let match =
+            configuration.profiles.first { $0.name != "default" && $0.matches(window) }
             ?? configuration.defaultProfile
         guard match.name != activeProfile.name else { return }
         activeProfile = match

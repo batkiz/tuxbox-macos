@@ -92,7 +92,7 @@ public final class VirtualHIDHelperClient: VirtualHIDReportSending {
             UInt8(truncatingIfNeeded: buttons >> 16),
             UInt8(truncatingIfNeeded: buttons >> 24),
             UInt8(bitPattern: vertical),
-            UInt8(bitPattern: horizontal),
+            UInt8(bitPattern: horizontal)
         ]
         return sendLocked(body)
     }
@@ -102,9 +102,13 @@ public final class VirtualHIDHelperClient: VirtualHIDReportSending {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         configureClientSocket(fd)
-        guard withUnixAddress(path: Self.socketPath, { address, length in
-            Darwin.connect(fd, address, length)
-        }) == 0 else {
+        guard
+            withUnixAddress(
+                path: Self.socketPath,
+                { address, length in
+                    Darwin.connect(fd, address, length)
+                }) == 0
+        else {
             close(fd)
             return false
         }
@@ -117,7 +121,7 @@ public final class VirtualHIDHelperClient: VirtualHIDReportSending {
         let length = UInt16(body.count)
         var packet = [
             UInt8(truncatingIfNeeded: length >> 8),
-            UInt8(truncatingIfNeeded: length),
+            UInt8(truncatingIfNeeded: length)
         ]
         packet.append(contentsOf: body)
         return writeAll(socketFD, bytes: packet)

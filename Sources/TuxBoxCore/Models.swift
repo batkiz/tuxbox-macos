@@ -155,11 +155,13 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
             return true
         }
         if !windowClass.isEmpty,
-           windowClass.caseInsensitiveCompare(window.appName) == .orderedSame {
+            windowClass.caseInsensitiveCompare(window.appName) == .orderedSame
+        {
             return true
         }
         if !windowTitle.isEmpty,
-           window.title.range(of: windowTitle, options: .caseInsensitive) != nil {
+            window.title.range(of: windowTitle, options: .caseInsensitive) != nil
+        {
             return true
         }
         return false

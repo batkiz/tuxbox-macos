@@ -28,7 +28,7 @@ public enum TourBoxProtocol {
         .knobCW: (0x44, 0xc4),
         .knobCCW: (0x04, 0x84),
         .dialCW: (0x4f, 0xcf),
-        .dialCCW: (0x0f, 0x8f),
+        .dialCCW: (0x0f, 0x8f)
     ]
 
     public static func decode(_ byte: UInt8) -> (control: Control, pressed: Bool)? {

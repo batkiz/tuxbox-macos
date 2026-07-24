@@ -1,13 +1,11 @@
 import Foundation
 
 public enum HapticMessageBuilder {
-    private static let template = Data(hex:
-        "b5005d04" +
-        "00050006000700080009000b000c000d" +
-        "000e000f0026002700280029003b003c003d003e" +
-        "003f004000410042004300440045004600470048" +
-        "0049004a004b004c004d004e004f005000510052" +
-        "0053005400a800a900aa00ab00fe"
+    private static let template = Data(
+        hex:
+            "b5005d04" + "00050006000700080009000b000c000d" + "000e000f0026002700280029003b003c003d003e"
+            + "003f004000410042004300440045004600470048" + "0049004a004b004c004d004e004f005000510052"
+            + "0053005400a800a900aa00ab00fe"
     )
 
     private static let offsets: [(dial: String, modifier: Control?, offset: Int)] = [
@@ -31,15 +29,15 @@ public enum HapticMessageBuilder {
         ("dial", .dpadLeft, 78), ("dial", .dpadRight, 80),
         ("dial", .c1, 82), ("dial", .c2, 84),
         ("dial", .tall, 86), ("dial", .short, 88),
-        ("dial", .top, 90), ("dial", .side, 92),
+        ("dial", .top, 90), ("dial", .side, 92)
     ]
 
     public static func message(for config: HapticConfig) -> Data {
         var bytes = [UInt8](template)
         for item in offsets where item.offset < bytes.count {
             bytes[item.offset] =
-                config.strength(dial: item.dial, modifier: item.modifier).byte |
-                config.speed(dial: item.dial, modifier: item.modifier).byte
+                config.strength(dial: item.dial, modifier: item.modifier).byte
+                | config.speed(dial: item.dial, modifier: item.modifier).byte
         }
         return Data(bytes)
     }

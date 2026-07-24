@@ -8,6 +8,8 @@ public final class VirtualHIDInputEmitter: InputEmitting {
     private var consumerKeys: Set<UInt16> = []
     private var mouseButtons: UInt32 = 0
 
+    public var onSendFailure: ((String) -> Void)?
+
     public init(virtualHID: any VirtualHIDReportSending = VirtualHIDHelperClient()) {
         self.virtualHID = virtualHID
     }
@@ -38,9 +40,15 @@ public final class VirtualHIDInputEmitter: InputEmitting {
         keyboardKeys.removeAll()
         consumerKeys.removeAll()
         mouseButtons = 0
-        _ = virtualHID.sendKeyboardReport(modifiers: 0, keys: [])
-        _ = virtualHID.sendConsumerReport(keys: [])
-        _ = virtualHID.sendPointingReport(buttons: 0, vertical: 0, horizontal: 0)
+        if !virtualHID.sendKeyboardReport(modifiers: 0, keys: []) {
+            onSendFailure?("releaseAll keyboard")
+        }
+        if !virtualHID.sendConsumerReport(keys: []) {
+            onSendFailure?("releaseAll consumer")
+        }
+        if !virtualHID.sendPointingReport(buttons: 0, vertical: 0, horizontal: 0) {
+            onSendFailure?("releaseAll pointing")
+        }
     }
 
     private func pressAtom(_ atom: InputAtom) {
@@ -52,20 +60,28 @@ public final class VirtualHIDInputEmitter: InputEmitting {
                 } else if let usage = hid.usage {
                     keyboardKeys.insert(usage)
                 }
-                _ = virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys)
+                if !virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys) {
+                    onSendFailure?("keyboard press \(name)")
+                }
             } else if let usage = Self.consumerUsages[name] {
                 consumerKeys.insert(usage)
-                _ = virtualHID.sendConsumerReport(keys: consumerKeys)
+                if !virtualHID.sendConsumerReport(keys: consumerKeys) {
+                    onSendFailure?("consumer press \(name)")
+                }
             }
         case .mouseButton(let button):
             mouseButtons |= Self.buttonMask(button)
-            _ = virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0)
+            if !virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0) {
+                onSendFailure?("mouse press \(button)")
+            }
         case .scroll(let vertical, let horizontal):
-            _ = virtualHID.sendPointingReport(
+            if !virtualHID.sendPointingReport(
                 buttons: mouseButtons,
                 vertical: Self.clampedInt8(vertical),
                 horizontal: Self.clampedInt8(horizontal)
-            )
+            ) {
+                onSendFailure?("scroll")
+            }
         }
     }
 
@@ -78,14 +94,20 @@ public final class VirtualHIDInputEmitter: InputEmitting {
                 } else if let usage = hid.usage {
                     keyboardKeys.remove(usage)
                 }
-                _ = virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys)
+                if !virtualHID.sendKeyboardReport(modifiers: modifiers, keys: keyboardKeys) {
+                    onSendFailure?("keyboard release \(name)")
+                }
             } else if let usage = Self.consumerUsages[name] {
                 consumerKeys.remove(usage)
-                _ = virtualHID.sendConsumerReport(keys: consumerKeys)
+                if !virtualHID.sendConsumerReport(keys: consumerKeys) {
+                    onSendFailure?("consumer release \(name)")
+                }
             }
         case .mouseButton(let button):
             mouseButtons &= ~Self.buttonMask(button)
-            _ = virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0)
+            if !virtualHID.sendPointingReport(buttons: mouseButtons, vertical: 0, horizontal: 0) {
+                onSendFailure?("mouse release \(button)")
+            }
         case .scroll:
             break
         }
@@ -139,14 +161,14 @@ public final class VirtualHIDInputEmitter: InputEmitting {
             "KEY_KPSLASH": .key(0x54), "KEY_KPASTERISK": .key(0x55),
             "KEY_KPMINUS": .key(0x56), "KEY_KPPLUS": .key(0x57),
             "KEY_KPENTER": .key(0x58), "KEY_KPDOT": .key(0x63),
-            "KEY_KPEQUAL": .key(0x67),
+            "KEY_KPEQUAL": .key(0x67)
         ]
         for (offset, character) in Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").enumerated() {
             result["KEY_\(character)"] = .key(UInt16(0x04 + offset))
         }
         let digitUsages: [Character: UInt16] = [
             "1": 0x1e, "2": 0x1f, "3": 0x20, "4": 0x21, "5": 0x22,
-            "6": 0x23, "7": 0x24, "8": 0x25, "9": 0x26, "0": 0x27,
+            "6": 0x23, "7": 0x24, "8": 0x25, "9": 0x26, "0": 0x27
         ]
         for (digit, usage) in digitUsages { result["KEY_\(digit)"] = .key(usage) }
         for number in 1...12 { result["KEY_F\(number)"] = .key(UInt16(0x39 + number)) }
@@ -166,6 +188,6 @@ public final class VirtualHIDInputEmitter: InputEmitting {
         "KEY_PLAYPAUSE": 0x00cd,
         "KEY_MUTE": 0x00e2,
         "KEY_VOLUMEUP": 0x00e9,
-        "KEY_VOLUMEDOWN": 0x00ea,
+        "KEY_VOLUMEDOWN": 0x00ea
     ]
 }

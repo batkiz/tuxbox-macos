@@ -13,7 +13,7 @@ public enum InputAtom: Equatable, Sendable {
         guard case .key(let name) = self else { return false }
         return [
             "KEY_LEFTMETA", "KEY_LEFTSHIFT", "KEY_LEFTALT", "KEY_LEFTCTRL",
-            "KEY_RIGHTMETA", "KEY_RIGHTSHIFT", "KEY_RIGHTALT", "KEY_RIGHTCTRL",
+            "KEY_RIGHTMETA", "KEY_RIGHTSHIFT", "KEY_RIGHTALT", "KEY_RIGHTCTRL"
         ].contains(name)
     }
 }
@@ -26,11 +26,13 @@ public enum ActionParser {
         return trimmed.split(separator: "+").compactMap { rawPart in
             let part = rawPart.trimmingCharacters(in: .whitespaces)
             if part.hasPrefix("REL_WHEEL:"),
-               let value = Int32(part.dropFirst("REL_WHEEL:".count)) {
+                let value = Int32(part.dropFirst("REL_WHEEL:".count))
+            {
                 return .scroll(vertical: value, horizontal: 0)
             }
             if part.hasPrefix("REL_HWHEEL:"),
-               let value = Int32(part.dropFirst("REL_HWHEEL:".count)) {
+                let value = Int32(part.dropFirst("REL_HWHEEL:".count))
+            {
                 return .scroll(vertical: 0, horizontal: value)
             }
             switch part {

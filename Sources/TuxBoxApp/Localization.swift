@@ -3,7 +3,8 @@ import Foundation
 private let appLocalizationBundle: Bundle = {
     if let resourceURL = Bundle.main.resourceURL?
         .appendingPathComponent("TuxBoxMac_TuxBoxApp.bundle", isDirectory: true),
-       let bundle = Bundle(url: resourceURL) {
+        let bundle = Bundle(url: resourceURL)
+    {
         return bundle
     }
     return .module

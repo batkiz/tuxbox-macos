@@ -55,7 +55,9 @@ public final class ConfigStore {
     public var configURL: URL { rootURL.appendingPathComponent("config.conf") }
 
     public init(rootURL: URL? = nil) {
-        self.rootURL = rootURL ?? FileManager.default.homeDirectoryForCurrentUser
+        self.rootURL =
+            rootURL
+            ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config/tuxbox", isDirectory: true)
     }
 
@@ -114,8 +116,7 @@ public final class ConfigStore {
     }
 
     public static func isValidProfileName(_ name: String) -> Bool {
-        !name.isEmpty &&
-        name.range(of: #"^[\p{L}\p{N} ._-]+$"#, options: .regularExpression) != nil
+        !name.isEmpty && name.range(of: #"^[\p{L}\p{N} ._-]+$"#, options: .regularExpression) != nil
     }
 
     private func ensureDirectories() throws {

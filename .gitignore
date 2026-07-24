@@ -3,5 +3,11 @@
 DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
+*.xcuserstate
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
 .DS_Store
 dist/

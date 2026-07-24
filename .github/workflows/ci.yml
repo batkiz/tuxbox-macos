@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check formatting
+        run: >-
+          xcrun swift-format lint --recursive
+          Sources Tests Scripts/render-app-icon.swift
+
+      - name: Run tests
+        run: swift test --disable-sandbox
+
+      - name: Build release artifacts
+        run: ./Scripts/build-apps.sh

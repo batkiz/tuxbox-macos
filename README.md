@@ -1,75 +1,170 @@
 # TuxBox for macOS
 
-TuxBox 的 macOS 原生实现：Swift 驱动核心、SwiftUI 配置应用，不依赖 Python、Qt 或虚拟环境。
+[简体中文](README.zh-CN.md)
 
-## 当前能力
+A native macOS driver and configuration app for TourBox controllers, written in
+Swift and SwiftUI.
 
-- USB Serial 与 Bluetooth LE 自动连接
-- Karabiner VirtualHIDDevice 键盘、鼠标、滚轮和媒体键输出
-- 普通按键、组合键、修饰键、双击、松开触发
-- 前台应用 Bundle ID 自动切换 Profile
-- TourBox knob / scroll / dial haptic 配置
-- LaunchAgent 登录自启及 GUI 内启停/重载
-- 与原 Python 版共享 `~/.config/tuxbox` 配置
+TuxBox for macOS connects over USB serial or Bluetooth LE, switches profiles
+with the foreground application, and sends keyboard, consumer, mouse, and
+scroll reports through Karabiner VirtualHIDDevice.
 
-项目由四个 target 组成：
+> [!IMPORTANT]
+> This is an independent community project. It is not affiliated with,
+> endorsed by, or supported by TourBox Tech Inc. or the Karabiner project.
 
-- `TuxBoxCore`：配置、协议、状态机、USB/BLE、haptic 和 VirtualHID 输出
-- `TuxBoxDriver`：后台原生驱动
-- `TuxBoxVirtualHIDHelper`：最小权限的 root HID report 桥接服务
-- `TuxBoxApp`：SwiftUI 配置应用
+## Features
 
-## 安装
+- Automatic USB serial and Bluetooth LE connection
+- Keyboard shortcuts, held modifiers, mouse buttons, scrolling, and media keys
+- Regular, double-press, release, and modifier-combination actions
+- Per-application profiles selected by bundle identifier or app name
+- Configurable haptics for the knob, scroll wheel, and dial
+- Native SwiftUI configuration app with English and Simplified Chinese
+- Login-time driver startup through a per-user LaunchAgent
+- Compatibility with the upstream TuxBox configuration directory:
+  `~/.config/tuxbox`
 
-需要：
+## Architecture
 
-- macOS 13 或更高版本
-- 完整 Xcode
-- 已安装并激活的 Karabiner VirtualHIDDevice
+| Component | Responsibility | Privilege |
+| --- | --- | --- |
+| `TuxBoxApp` | SwiftUI profile editor and driver controls | Current user |
+| `TuxBoxDriver` | Device transport, profiles, haptics, and event state | Current user |
+| `TuxBoxVirtualHIDHelper` | Validates fixed-size reports and forwards them to Karabiner | root |
+| Karabiner VirtualHIDDevice | Presents virtual keyboard and pointing devices to macOS | External dependency |
 
-Karabiner VirtualHIDDevice 是运行时前置依赖。TuxBox 不负责下载、安装、
-激活或更新它。
+The helper accepts local connections only from the user selected at
+installation time. It does not accept arbitrary commands: the protocol is
+limited to keyboard, consumer, pointing, and readiness reports.
 
-安装用户态应用：
+## Requirements
 
-```bash
+- macOS 13 Ventura or later
+- Xcode 16.3 or later, including Command Line Tools
+- An installed and activated
+  [Karabiner VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
+- A compatible TourBox controller
+
+Installing Karabiner-Elements is the easiest way to obtain and activate the
+VirtualHIDDevice dependency. TuxBox does **not** download, install, activate, or
+update Karabiner.
+
+There are no prebuilt or notarized releases yet. The scripts below build the
+apps locally and apply an ad-hoc signature.
+
+## Install
+
+Clone this repository, then install the user applications and LaunchAgent:
+
+```sh
 ./Scripts/install.sh
 ```
 
-再安装 TuxBox 的 VirtualHID bridge：
+Install the narrow VirtualHID bridge:
 
-```bash
+```sh
 ./Scripts/install-virtualhid-helper.sh
 ```
 
-这个脚本会在说明用途并得到确认后请求管理员权限，安装权限最小的
-`TuxBoxVirtualHIDHelper` LaunchDaemon。该 helper 只接受安装它的用户，
-并且只转发固定大小的 keyboard、consumer 和 pointing HID report。
+The second command explains the privileged component and asks for confirmation
+before invoking `sudo`. It installs:
 
-应用安装位置为 `~/Applications/TuxBox.app` 和
-`~/Applications/TuxBox Driver.app`。首次启动后允许 TuxBox Driver 使用蓝牙。
+- `TuxBox.app` and `TuxBox Driver.app` under `~/Applications`
+- `com.tuxbox.driver.plist` under `~/Library/LaunchAgents`
+- `TuxBoxVirtualHIDHelper` under `/Library/Application Support/TuxBox`
+- `com.tuxbox.virtualhid.plist` under `/Library/LaunchDaemons`
 
-设置中的 “Karabiner VirtualHIDDevice” 显示“已就绪”后才能输出映射。
+Allow Bluetooth access for TuxBox Driver when macOS asks. Input mappings are
+available when Settings reports **Karabiner VirtualHIDDevice: Ready**.
 
-原有配置会直接复用：
+## Logs and troubleshooting
 
-- `~/.config/tuxbox/config.conf`
-- `~/.config/tuxbox/profiles/*.profile`
+Driver and helper logs are stored separately:
 
-## 开发与验证
+```sh
+tail -f "$HOME/Library/Application Support/TuxBox/driver.log"
+sudo tail -f "/Library/Logs/TuxBox/virtualhid.log"
+```
 
-```bash
+If mappings do not produce events:
+
+1. Confirm that Karabiner VirtualHIDDevice is activated.
+2. Confirm that both the keyboard and pointing device report ready in the
+   helper log.
+3. Confirm that the GUI and driver use the expected active profile.
+4. Rebuild and reinstall the TuxBox helper after pulling changes that alter its
+   protocol.
+
+The bridge currently targets Karabiner client protocol version 7. A future
+Karabiner protocol change may require a TuxBox update.
+
+## Configuration
+
+TuxBox reads and writes the upstream-compatible files:
+
+```text
+~/.config/tuxbox/config.conf
+~/.config/tuxbox/profiles/*.profile
+```
+
+Saving in the GUI sends `SIGHUP` to the driver, so configuration changes do not
+require a restart.
+
+## Development
+
+```sh
+# Validate formatting
+xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
+
+# Run tests
 swift test --disable-sandbox
-swift run TuxBoxApp
-swift run TuxBoxDriver
+
+# Build the app bundles and helper under dist/
 ./Scripts/build-apps.sh
 ```
 
-GUI 保存 Profile 后会向后台驱动发送 `SIGHUP`，无需重启即可加载新配置。
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-## 已知边界
+## Uninstall
 
-- 只维护 macOS，不包含 Linux 的 uinput、systemd 或 Wayland 逻辑。
-- 所有输入输出依赖 Karabiner VirtualHIDDevice；依赖未就绪时不会注入事件。
-- 前台应用匹配以 Bundle ID/应用名为主；macOS 对其他进程窗口标题的访问限制较多。
-- USB 自动发现目前匹配 `/dev/cu.usbmodem*`，也可在 `config.conf` 的 `[device] usb_port` 中固定端口。
+```sh
+./Scripts/uninstall.sh
+```
+
+The uninstall script removes the TuxBox apps, LaunchAgent, LaunchDaemon, helper,
+and socket. It intentionally preserves profiles and Karabiner VirtualHIDDevice.
+
+## Known limitations
+
+- This repository only supports macOS; the upstream Linux project remains the
+  right choice for uinput, systemd, X11, and Wayland.
+- USB discovery currently looks for `/dev/cu.usbmodem*`. A fixed path can be
+  configured with `[device] usb_port`.
+- Foreground profile matching uses bundle identifier and application name.
+  macOS restricts access to window titles from other processes.
+- Compatibility across every TourBox model and firmware combination is not yet
+  guaranteed.
+
+## Acknowledgements
+
+This project exists because of:
+
+- [TuxBox](https://github.com/AndyCappDev/tuxbox), created by
+  [Scott Bowman (AndyCappDev)](https://github.com/AndyCappDev), for the TourBox
+  protocol work, configuration model, Linux driver, and community.
+- [Karabiner-DriverKit-VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
+  and [Karabiner-Elements](https://github.com/pqrs-org/Karabiner-Elements),
+  maintained by [Fumihiko Takayama](https://github.com/tekezo) and contributors,
+  for the reliable virtual HID foundation on macOS.
+
+Thank you to both projects for making this macOS implementation possible.
+Detailed notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+TuxBox for macOS is released under the [MIT License](LICENSE). The original
+TuxBox copyright notice is retained in accordance with its license.
+
+TourBox is a trademark of TourBox Tech Inc. Karabiner is a project of pqrs.org.
+Use of their names here identifies compatibility and does not imply endorsement.

@@ -2,55 +2,54 @@ import AppKit
 import TuxBoxCore
 import UniformTypeIdentifiers
 
-private final class WindowBackground: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
-    }
-}
-
-final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
+final class ConfigurationWindow: NSWindowController, NSWindowDelegate {
     private let driver: DriverCoordinator
     private let store: ConfigStore
     private let editor = MappingEditor()
-    private let table = NSTableView()
+    private let sidebar = ControlSidebar()
+    private let split = NSSplitViewController()
+    lazy var profileMenu = makeProfileMenu()
     private let profiles = NSPopUpButton()
     private let diagram = ControllerDiagram()
     private let modelLabel = caption("")
-    private let profileTitle = label("", size: 17, weight: .semibold)
     private let match = caption("")
     private let conflict = caption("")
     private let status = label("", size: 12, weight: .medium)
-    private let lamp = label("●", size: 14)
-    private lazy var saveButton = button("Save", target: self, action: #selector(save))
-    private lazy var deleteButton = button("Delete", target: self, action: #selector(deleteProfile))
+    private let lamp = icon("circle.fill", size: 8)
+    lazy var saveButton = button("Save", target: self, action: #selector(save))
     private lazy var permission = button(
         "Allow Accessibility…", symbol: "lock", target: self, action: #selector(requestAccess))
     private var original: Profile
     private var controls: [Control] { driver.configuration.device.controllerModel.controls }
     private var dirty: Bool { original != editor.profile }
-    private var selecting = false
 
     init(driver: DriverCoordinator, store: ConfigStore) {
         self.driver = driver
         self.store = store
         original = driver.activeProfile
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1050, height: 650),
+            contentRect: NSRect(x: 0, y: 0, width: 1110, height: 712),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init(window: window)
         window.delegate = self
         window.title = "TuxBox"
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 990, height: 615)
+        window.contentMinSize = NSSize(width: 920, height: 564)
+        buildLayout(in: window)
+        installToolbar(in: window)
+        window.setContentSize(NSSize(width: 1110, height: 712))
+        split.splitView.setPosition(255, ofDividerAt: 0)
+        split.splitView.setPosition(750, ofDividerAt: 1)
         window.center()
-        window.setFrameAutosaveName("Configuration")
-        window.contentView = WindowBackground(frame: window.contentView!.bounds)
-        buildLayout(in: window.contentView!)
+        window.setFrameAutosaveName("TuxBoxMappings")
+        sidebar.onSelect = { [weak self] in self?.select($0) }
+        diagram.onSelect = { [weak self] in self?.select($0) }
         editor.onSelect = { [weak self] in self?.select($0) }
         editor.onChange = { [weak self] in self?.updateSelection() }
         driver.onControl = { [weak self] control in
-            guard let self, self.window?.isKeyWindow == true, NSApp.modalWindow == nil else { return }
+            guard let self, self.window?.isKeyWindow == true, self.window?.attachedSheet == nil,
+                NSApp.modalWindow == nil
+            else { return }
             self.select(control)
         }
         load(original.name)
@@ -58,142 +57,110 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private func buildLayout(in root: NSView) {
+    private func buildLayout(in window: NSWindow) {
         profiles.target = self
         profiles.action = #selector(switchProfile)
-        profiles.widthAnchor.constraint(equalToConstant: 205).isActive = true
+        profiles.font = .systemFont(ofSize: 22, weight: .semibold)
+        profiles.controlSize = .large
+        profiles.isBordered = false
+        profiles.setAccessibilityLabel(L("Profile"))
+        profiles.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         saveButton.keyEquivalent = "s"
         saveButton.keyEquivalentModifierMask = .command
+        saveButton.toolTip = L("Save") + " (⌘S)"
         saveButton.bezelColor = .controlAccentColor
-        let toolbar = row(
-            caption(L("Profile")), profiles,
-            button("New", symbol: "plus", target: self, action: #selector(newProfile)),
-            button("Duplicate", target: self, action: #selector(duplicateProfile)),
-            deleteButton, spacer(),
-            button("Import", symbol: "square.and.arrow.down", target: self, action: #selector(importProfile)),
-            button("Export", symbol: "square.and.arrow.up", target: self, action: #selector(exportProfile)),
-            button("Device settings", symbol: "gearshape", target: self, action: #selector(settings))
-        )
-        table.delegate = self
-        table.dataSource = self
-        table.allowsEmptySelection = false
-        table.rowHeight = 22
-        table.intercellSpacing = NSSize(width: 5, height: 3)
-        table.style = .inset
-        for (key, title) in [("control", "Controls"), ("action", "Action")] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
-            column.title = L(title)
-            column.width = key == "control" ? 163 : 112
-            column.minWidth = 90
-            table.addTableColumn(column)
-        }
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.widthAnchor.constraint(equalToConstant: 305).isActive = true
-
-        let paper = NSBox()
-        paper.boxType = .custom
-        paper.cornerRadius = 12
-        paper.borderWidth = 0
-        paper.fillColor = NSColor(white: 0.975, alpha: 1)
-        paper.contentViewMargins = NSSize(width: 6, height: 6)
-        paper.contentView = diagram
-        paper.heightAnchor.constraint(equalToConstant: 267).isActive = true
         conflict.textColor = .systemOrange
-        let hint = NSTextField(
-            wrappingLabelWithString: L(
-                "Press a control on your TourBox to select it here. Switch to another app to test saved mappings."))
-        hint.font = .systemFont(ofSize: 12)
-        hint.textColor = .secondaryLabelColor
-        let center = column(
-            [
-                modelLabel, paper, hint, divider(), profileTitle, match, conflict,
-                row(
-                    button(
-                        "Profile settings", symbol: "slider.horizontal.3", target: self, action: #selector(editProfile)),
-                    spacer())
-            ], spacing: 12)
-        center.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let panel = editor.view
-        panel.widthAnchor.constraint(equalToConstant: 333).isActive = true
-        let bottom = row(
-            lamp, status, spacer(), permission,
-            button("Reload", target: self, action: #selector(reload)), saveButton)
-        let topLine = divider()
-        let bottomLine = divider()
-        let vertical = NSBox()
-        vertical.boxType = .custom
-        vertical.fillColor = .separatorColor
-        vertical.borderWidth = 0
-        for view in [toolbar, topLine, scroll, center, vertical, panel, bottomLine, bottom] {
-            root.addSubview(view)
+        match.alignment = .center
+        conflict.alignment = .center
+
+        let primary = NSViewController()
+        primary.view = makeCanvas()
+        let inspector = NSViewController()
+        inspector.view = makeInspector()
+        let list = NSSplitViewItem(sidebarWithViewController: sidebar)
+        list.minimumThickness = 236
+        list.maximumThickness = 365
+        list.preferredThicknessFraction = 0.235
+        list.canCollapse = true
+        list.holdingPriority = .init(260)
+        let canvas = NSSplitViewItem(viewController: primary)
+        canvas.minimumThickness = 320
+        let detail = NSSplitViewItem(viewController: inspector)
+        detail.minimumThickness = 344
+        detail.maximumThickness = 435
+        detail.preferredThicknessFraction = 0.32
+        detail.holdingPriority = .init(265)
+        split.splitView.isVertical = true
+        split.splitView.dividerStyle = .thin
+        split.splitViewItems = [list, canvas, detail]
+        window.contentViewController = split
+    }
+
+    private func makeCanvas() -> NSView {
+        let canvas = Surface(.windowBackgroundColor)
+        let pencil = iconButton(
+            "slider.horizontal.3", title: "Profile settings", target: self, action: #selector(editProfile))
+        let header = column([match, conflict], spacing: 4)
+        let name = row(profiles, pencil)
+        let instruction = hint("Click a control or press it on your TourBox.")
+        instruction.alignment = .center
+        let defaultInstruction = instruction.stringValue
+        diagram.onHover = { [weak instruction] control in
+            instruction?.stringValue = control?.title ?? defaultInstruction
+            instruction?.textColor = control == nil ? .secondaryLabelColor : .controlAccentColor
+        }
+        modelLabel.alignment = .center
+        let footer = row(lamp, status, spacer(), permission)
+        permission.controlSize = .small
+        let line = Surface(.separatorColor)
+        line.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
+        let guide = column([modelLabel, instruction], spacing: 6)
+        for view in [name, header, diagram, guide, line, footer] {
+            canvas.addSubview(view)
             view.translatesAutoresizingMaskIntoConstraints = false
         }
-        for bar in [toolbar, bottom] {
-            bar.heightAnchor.constraint(equalToConstant: 26).isActive = true
-            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16).isActive = true
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16).isActive = true
-        }
-        for line in [topLine, bottomLine] {
-            line.heightAnchor.constraint(equalToConstant: 1).isActive = true
-            line.leadingAnchor.constraint(equalTo: root.leadingAnchor).isActive = true
-            line.trailingAnchor.constraint(equalTo: root.trailingAnchor).isActive = true
+        let safe = canvas.safeAreaLayoutGuide
+        for view in [header, guide, line, footer] {
+            view.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 22).isActive = true
+            view.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -22).isActive = true
         }
         NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
-            topLine.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 12),
-            bottom.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
-            bottomLine.bottomAnchor.constraint(equalTo: bottom.topAnchor, constant: -12),
-            scroll.topAnchor.constraint(equalTo: topLine.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: bottomLine.topAnchor),
-            center.leadingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: 20),
-            center.topAnchor.constraint(equalTo: topLine.bottomAnchor, constant: 20),
-            vertical.leadingAnchor.constraint(equalTo: center.trailingAnchor, constant: 20),
-            vertical.widthAnchor.constraint(equalToConstant: 1),
-            vertical.topAnchor.constraint(equalTo: topLine.bottomAnchor),
-            vertical.bottomAnchor.constraint(equalTo: bottomLine.topAnchor),
-            panel.leadingAnchor.constraint(equalTo: vertical.trailingAnchor, constant: 20),
-            panel.topAnchor.constraint(equalTo: center.topAnchor),
-            panel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20)
+            name.topAnchor.constraint(equalTo: safe.topAnchor, constant: 26),
+            name.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            name.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -44),
+            header.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 6),
+            diagram.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
+            diagram.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
+            diagram.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 14),
+            diagram.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: -12),
+            guide.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -28),
+            line.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -14),
+            footer.heightAnchor.constraint(equalToConstant: 22),
+            footer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14)
         ])
+        return canvas
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { controls.count }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let control = controls[row]
-        let profile = editor.profile
-        if tableColumn?.identifier.rawValue == "control" {
-            let field = label(control.title)
-            field.toolTip = control.title
-            return field
-        }
-        let isModifier = profile.modifierButtons.contains(control)
-        let action = isModifier ? profile.modifierBaseActions[control] : profile.mappings[control]
-        var summary = actionLabel(action ?? "none")
-        if isModifier { summary = "◆ " + summary }
-        if profile.doublePressActions[control] != nil { summary += "  ×2" }
-        let field = label(
-            summary, size: 12, weight: .medium, color: isModifier ? .controlAccentColor : .secondaryLabelColor)
-        field.toolTip = [action, profile.comments[control]].compactMap { $0 }.joined(separator: "\n")
-        return field
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !selecting, controls.indices.contains(table.selectedRow) else { return }
-        select(controls[table.selectedRow])
+    private func makeInspector() -> NSView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        let content = FlippedView()
+        scroll.documentView = content
+        content.translatesAutoresizingMaskIntoConstraints = false
+        content.embed(editor.view, x: 20, y: 24)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
+        ])
+        return scroll
     }
 
     private func select(_ control: Control) {
-        guard let index = controls.firstIndex(of: control) else { return }
-        selecting = true
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        table.scrollRowToVisible(index)
-        selecting = false
+        guard controls.contains(control) else { return }
+        sidebar.select(control)
         editor.select(control)
         updateSelection()
     }
@@ -202,7 +169,7 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
         window?.isDocumentEdited = dirty
         saveButton.isEnabled = dirty
         diagram.show(model: editor.model, control: editor.control, modifier: editor.highlightedModifier)
-        table.reloadData(forRowIndexes: IndexSet(controls.indices), columnIndexes: IndexSet(integer: 1))
+        sidebar.update(editor.profile)
     }
 
     private func load(_ name: String) {
@@ -210,12 +177,12 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
         original = config.profiles.first(where: { $0.name == name }) ?? config.defaultProfile
         profiles.removeAllItems()
         for profile in config.profiles {
-            let title = profile.name + (profile.enabled ? "" : " · " + L("Disabled"))
+            let title = profile.displayTitle + (profile.enabled ? "" : " · " + L("Disabled"))
             profiles.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
         }
         profiles.selectItem(at: config.profiles.firstIndex(of: original) ?? 0)
-        deleteButton.isEnabled = original.name != "default"
-        profileTitle.stringValue = original.name
+        profileMenu.items.first { $0.action == #selector(deleteProfile) }?.isEnabled = original.name != "default"
+        profiles.invalidateIntrinsicContentSize()
         let rules = [original.appID, original.windowClass, original.windowTitle].filter { !$0.isEmpty }.joined(
             separator: " · ")
         match.stringValue =
@@ -230,26 +197,29 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
             config.device.controllerModel == .lite ? "TourBox Lite" : "TourBox Elite / Elite Plus / Neo"
         let control = controls.contains(editor.control) ? editor.control : controls[0]
         editor.load(original, model: config.device.controllerModel, control: control)
-        selecting = true
-        table.reloadData()
-        selecting = false
-        select(control)
+        sidebar.load(original, model: config.device.controllerModel)
+        sidebar.select(control)
+        updateSelection()
         updateStatus()
     }
 
     func updateStatus() {
-        status.stringValue = driver.statusText + "   ·   " + driver.activeProfile.name
-        status.toolTip = status.stringValue
-        lamp.textColor = driver.deviceName == nil ? .secondaryLabelColor : .systemGreen
+        status.stringValue = driver.statusText
+        status.toolTip = driver.statusText + " · " + driver.activeProfile.displayTitle
+        lamp.contentTintColor =
+            driver.connectionError != nil
+            ? .systemOrange : (driver.deviceName == nil ? .secondaryLabelColor : .systemGreen)
         permission.isHidden = AXIsProcessTrusted()
     }
 
-    @objc private func requestAccess() { requestAccessibility() }
+    @objc func requestAccess() { requestAccessibility() }
 
     func canLeave() -> Bool {
+        guard window?.attachedSheet == nil else { return false }
         editor.stopRecording()
         guard dirty else { return true }
-        let result = alert("Save changes?", message: original.name, actions: ["Save", "Discard", "Cancel"]).runModal()
+        let result = alert("Save changes?", message: original.displayTitle, actions: ["Save", "Discard", "Cancel"])
+            .runModal()
         if result == .alertFirstButtonReturn { return persist() }
         if result == .alertSecondButtonReturn { load(original.name); return true }
         return false
@@ -273,37 +243,39 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
         do { try commit(profile); return true } catch { NSApp.presentError(error); return false }
     }
 
-    @objc private func save() { _ = persist() }
+    @objc func save() { _ = persist() }
 
-    @objc private func switchProfile() {
+    @objc func switchProfile() {
         let next = profiles.indexOfSelectedItem
         let list = driver.configuration.profiles
         guard list.indices.contains(next) else { return }
         if canLeave() { load(list[next].name) } else { profiles.selectItem(at: list.firstIndex(of: original) ?? 0) }
     }
 
-    @objc private func newProfile() { configure(Profile(name: ""), create: true) }
+    @objc func newProfile() { configure(Profile(name: ""), create: true) }
 
-    @objc private func duplicateProfile() {
+    @objc func duplicateProfile() {
         var copy = editor.profile
         copy.name += " " + L("Copy")
         configure(copy, create: true)
     }
 
-    @objc private func editProfile() { configure(editor.profile, create: false) }
+    @objc func editProfile() { configure(editor.profile, create: false) }
 
     private func configure(_ profile: Profile, create: Bool) {
-        guard canLeave(),
-            let result = ProfileDialog().run(
-                create ? profile : original,
-                existing: driver.configuration.profiles, create: create)
-        else { return }
-        do { try commit(result, replacing: create ? nil : original.name) } catch { NSApp.presentError(error) }
+        guard let window, canLeave() else { return }
+        let replacing = create ? nil : original.name
+        let dialog = ProfileDialog().sheet(
+            create ? profile : original, existing: driver.configuration.profiles, create: create
+        ) { [weak self] result in
+            try self?.commit(result, replacing: replacing)
+        }
+        dialog.present(in: window)
     }
 
-    @objc private func deleteProfile() {
+    @objc func deleteProfile() {
         guard original.name != "default",
-            alert("Delete Profile?", message: original.name, actions: ["Delete", "Cancel"]).runModal()
+            alert("Delete Profile?", message: original.displayTitle, actions: ["Delete", "Cancel"]).runModal()
                 == .alertFirstButtonReturn
         else { return }
         do {
@@ -313,7 +285,7 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
         } catch { NSApp.presentError(error) }
     }
 
-    @objc private func importProfile() {
+    @objc func importProfile() {
         guard canLeave() else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "profile") ?? .data]
@@ -337,7 +309,7 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
         } catch { NSApp.presentError(error) }
     }
 
-    @objc private func exportProfile() {
+    @objc func exportProfile() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "profile") ?? .data]
         panel.nameFieldStringValue = editor.profile.name + ".profile"
@@ -346,12 +318,14 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
     }
 
     @objc func settings() {
-        guard canLeave(), let settings = deviceSettings(driver.configuration.device) else { return }
-        do {
-            try store.saveDevice(settings)
-            try driver.reload()
-            load(original.name)
-        } catch { NSApp.presentError(error) }
+        guard let window, canLeave() else { return }
+        let dialog = deviceSettings(driver.configuration.device) { [weak self] settings in
+            guard let self else { return }
+            try self.store.saveDevice(settings)
+            try self.driver.reload()
+            self.load(self.original.name)
+        }
+        dialog.present(in: window)
     }
 
     @objc func reload() {
@@ -366,4 +340,8 @@ final class ConfigurationWindow: NSWindowController, NSWindowDelegate, NSTableVi
     func windowDidBecomeKey(_ notification: Notification) { driver.editing = true; updateStatus() }
     func windowDidResignKey(_ notification: Notification) { editor.stopRecording() }
     func windowWillClose(_ notification: Notification) { driver.editing = false }
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }

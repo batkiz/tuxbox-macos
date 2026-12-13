@@ -91,29 +91,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func add(_ title: String, _ action: Selector?, key: String = "") -> NSMenuItem {
+        @discardableResult
+        func add(_ title: String, _ action: Selector?, symbol: String? = nil, key: String = "") -> NSMenuItem {
             let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
             entry.target = self
+            if let symbol { entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
             return entry
         }
-        _ = add(driver?.statusText ?? startupError?.localizedDescription ?? "TuxBox", nil)
-        if let driver { _ = add(L("Profile") + " · " + driver.activeProfile.name, nil) }
-        menu.addItem(.separator())
-        _ = add(L("Configuration") + "…", #selector(showEditor), key: ",")
-        if !AXIsProcessTrusted() { _ = add(L("Allow Accessibility…"), #selector(allowAccess)) }
-        if driver?.running == true {
-            _ = add(L("Stop"), #selector(stop))
-            _ = add(L("Restart"), #selector(restart))
-        } else {
-            _ = add(L("Start"), #selector(start))
+        add(driver?.statusText ?? startupError?.localizedDescription ?? "TuxBox", nil, symbol: "dial.medium")
+        if let driver {
+            add(L("Profile") + " · " + driver.activeProfile.displayTitle, nil, symbol: "slider.horizontal.3")
         }
-        _ = add(L("Reload Profiles"), #selector(reload))
-        _ = add(L("Open configuration folder"), #selector(openFolder))
         menu.addItem(.separator())
+        add(L("Configuration") + "…", #selector(showEditor), symbol: "gearshape", key: ",")
+        if !AXIsProcessTrusted() { add(L("Allow Accessibility…"), #selector(allowAccess), symbol: "lock") }
+        add(L("Reload Profiles"), #selector(reload), symbol: "arrow.clockwise")
+        add(L("Open configuration folder"), #selector(openFolder), symbol: "folder")
+        menu.addItem(.separator())
+        if driver?.running == true {
+            add(L("Stop"), #selector(stop), symbol: "stop.fill")
+            add(L("Restart"), #selector(restart), symbol: "arrow.triangle.2.circlepath")
+        } else {
+            add(L("Start"), #selector(start), symbol: "play.fill")
+        }
         let login = add(L("Launch at login"), #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        _ = add(L("Check for updates…"), #selector(checkUpdates))
-        _ = add(L("Quit TuxBox"), #selector(quit), key: "q")
+        menu.addItem(.separator())
+        add(L("Check for updates…"), #selector(checkUpdates))
+        add(L("Quit TuxBox"), #selector(quit), key: "q")
     }
 
     @objc private func checkUpdates() {

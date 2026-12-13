@@ -8,7 +8,7 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
     var onChange: (() -> Void)?
     var onSelect: ((Control) -> Void)?
     private let combinations = NSPopUpButton()
-    private lazy var combinationList = column([divider(), caption(L("Modifier combinations")), combinations])
+    private lazy var combinationList = section("Modifier combinations", combinations)
     private var targets: [Control] { model.controls.filter { $0 != control } }
     private(set) var profile = Profile(name: "default")
     private(set) var control: Control = .side
@@ -16,27 +16,39 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
     private(set) var slot = Slot.primary
     private var slots = [Slot]()
     private var recording: Any?
-    private let heading = label("", size: 23, weight: .semibold)
-    private let modifier = NSButton(checkboxWithTitle: L("Use as modifier"), target: nil, action: nil)
-    private let onRelease = NSButton(checkboxWithTitle: L("Trigger on release"), target: nil, action: nil)
+    private let heading = label("", size: 20, weight: .semibold)
+    private let glyph = NSImageView()
+    private let modifier = NSSwitch()
+    private let onRelease = NSSwitch()
+    private let rawToggle = NSButton()
+    private lazy var clear = iconButton(
+        "xmark.circle.fill", title: "Clear", target: self, action: #selector(clearAction))
     private let slotPicker = NSPopUpButton()
     private let action = NSTextField()
     private let note = NSTextField()
-    private let preview = label("", size: 16, weight: .medium, color: .controlAccentColor)
+    private let preview = ShortcutPreview()
     private let keys = NSPopUpButton(frame: .zero, pullsDown: true)
     private let strength = popup(["Inherit", "Off", "Weak", "Strong"])
     private let speed = popup(["Inherit", "Fast", "Medium", "Slow"])
     private lazy var record = button(
         "Record shortcut", symbol: "record.circle", target: self, action: #selector(toggleRecording))
-    private lazy var haptics = column([divider(), caption(L("Haptic feedback")), row(strength, speed)])
-    private lazy var options = row(modifier, onRelease)
+    private lazy var haptics = section(
+        "Haptic feedback",
+        group([
+            settingRow("Strength", strength), divider(), settingRow("Speed", speed)
+        ]))
+    private lazy var options = section(
+        "Behavior",
+        group([
+            settingRow("Use as modifier", modifier), divider(), settingRow("Trigger on release", onRelease)
+        ]))
     private let modifiers = ["KEY_LEFTCTRL", "KEY_LEFTALT", "KEY_LEFTSHIFT", "KEY_LEFTMETA"]
-    private lazy var toggles: [NSButton] = modifiers.map {
-        let toggle = button(actionLabel($0), target: self, action: #selector(changeFlags))
-        toggle.setButtonType(.pushOnPushOff)
-        toggle.toolTip = $0
-        toggle.widthAnchor.constraint(equalToConstant: 42).isActive = true
-        return toggle
+    private lazy var toggles = NSSegmentedControl(
+        labels: modifiers.map(actionLabel), trackingMode: .selectAny,
+        target: self, action: #selector(changeFlags))
+
+    private var selectedFlags: [String] {
+        modifiers.indices.filter { toggles.isSelected(forSegment: $0) }.map { modifiers[$0] }
     }
     private(set) lazy var view = makeView()
 
@@ -58,12 +70,20 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
     }
 
     private func makeView() -> NSStackView {
+        modifier.identifier = .init("modifier")
+        onRelease.identifier = .init("onRelease")
+        modifier.controlSize = .small
+        onRelease.controlSize = .small
         modifier.target = self
         modifier.action = #selector(changeModifier)
         onRelease.target = self
         onRelease.action = #selector(changeRelease)
         combinations.target = self
         combinations.action = #selector(selectCombo)
+        slotPicker.setAccessibilityLabel(L("Trigger"))
+        slotPicker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        combinations.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        combinations.setAccessibilityLabel(L("Modifier combinations"))
         slotPicker.target = self
         slotPicker.action = #selector(changeSlot)
         keys.addItem(withTitle: L("Insert key"))
@@ -87,30 +107,82 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
             keys.lastItem?.submenu = menu
         }
         action.delegate = self
+        action.setAccessibilityLabel(L("Raw mapping"))
+        action.isHidden = true
+        action.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         action.placeholderString = "KEY_LEFTMETA+KEY_Z"
         action.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         note.delegate = self
-        note.placeholderString = L("Comment")
+        note.isBordered = false
+        note.drawsBackground = false
+        note.focusRingType = .none
+        note.setAccessibilityLabel(L("Comment"))
+        note.placeholderString = L("Add a note…")
         note.cell?.wraps = true
         note.cell?.isScrollable = false
-        note.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        note.heightAnchor.constraint(equalToConstant: 42).isActive = true
         for picker in [strength, speed] {
             picker.target = self
             picker.action = #selector(changeHaptics)
         }
-        strength.toolTip = L("Strength")
-        speed.toolTip = L("Speed")
-        strength.widthAnchor.constraint(equalTo: speed.widthAnchor).isActive = true
-        let clear = button("Clear", target: self, action: #selector(clearAction))
-        let flags = row(toggles[0], toggles[1], toggles[2], toggles[3], spacer(), keys, spacing: 5)
+        glyph.symbolConfiguration = .init(pointSize: 21, weight: .medium)
+        glyph.contentTintColor = .controlAccentColor
+        glyph.widthAnchor.constraint(equalToConstant: 25).isActive = true
+        heading.maximumNumberOfLines = 2
+        heading.lineBreakMode = .byWordWrapping
+        let title = row(glyph, heading)
+        title.heightAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
+        record.bezelColor = .controlAccentColor
+        record.identifier = .init("record")
+        keys.setAccessibilityLabel(L("Insert key"))
+        record.setContentHuggingPriority(.init(200), for: .horizontal)
+        let actions = row(record, keys)
+        toggles.segmentDistribution = .fillEqually
+        toggles.segmentStyle = .rounded
+        toggles.setAccessibilityLabel(L("Modifier keys"))
+        for (index, name) in ["Control", "Option", "Shift", "Command"].enumerated() {
+            toggles.setToolTip(name, forSegment: index)
+        }
+        rawToggle.title = L("Raw mapping")
+        rawToggle.identifier = .init("rawToggle")
+        rawToggle.target = self
+        rawToggle.action = #selector(toggleRaw)
+        rawToggle.isBordered = false
+        rawToggle.imagePosition = .imageLeading
+        rawToggle.font = .systemFont(ofSize: 12, weight: .medium)
+        rawToggle.contentTintColor = .secondaryLabelColor
+        updateDisclosure()
+        let well = Surface(.labelColor.withAlphaComponent(0.065), radius: 10)
+        well.embed(preview, x: 26, y: 4)
+        well.addSubview(clear)
+        clear.translatesAutoresizingMaskIntoConstraints = false
+        clear.centerYAnchor.constraint(equalTo: well.centerYAnchor).isActive = true
+        clear.trailingAnchor.constraint(equalTo: well.trailingAnchor, constant: -7).isActive = true
+        let shortcut = group(
+            [
+                settingRow("Trigger", slotPicker), well, actions, toggles,
+                row(rawToggle, spacer()), action
+            ], spacing: 11)
         let stack = column(
             [
-                heading, options, divider(), caption(L("Trigger")), slotPicker,
-                row(preview, spacer(), record, clear), flags, action, caption(L("Comment")), note, haptics,
-                combinationList
-            ], spacing: 12)
-        stack.setCustomSpacing(20, after: options)
+                title, shortcut, options, combinationList, haptics,
+                section("Comment", group([note]))
+            ], spacing: 20)
         return stack
+    }
+
+    @objc private func toggleRaw() {
+        if !action.isHidden { action.window?.makeFirstResponder(nil) }
+        action.isHidden.toggle()
+        updateDisclosure()
+        if !action.isHidden { action.window?.makeFirstResponder(action) }
+    }
+
+    private func updateDisclosure() {
+        let symbol = action.isHidden ? "chevron.right" : "chevron.down"
+        rawToggle.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        rawToggle.setAccessibilityExpanded(!action.isHidden)
     }
 
     func load(_ profile: Profile, model: ControllerModel, control: Control) {
@@ -124,6 +196,8 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
         self.control = control
         slot = .primary
         heading.stringValue = control.title
+        glyph.image = NSImage(systemSymbolName: control.symbol, accessibilityDescription: nil)
+        view.scrollToVisible(NSRect(x: 0, y: view.bounds.maxY - 1, width: 1, height: 1))
         options.isHidden = control.isRotary
         modifier.state = profile.modifierButtons.contains(control) ? .on : .off
         onRelease.state = profile.onReleaseControls.contains(control) ? .on : .off
@@ -180,12 +254,10 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
 
     private func updatePreview() {
         let value = ActionParser.normalize(action.stringValue)
-        let valid = value == "none" || !ActionParser.parse(value).isEmpty
-        preview.stringValue = valid ? actionLabel(value) : L("Unknown key")
-        preview.toolTip = value
-        preview.textColor = valid ? .controlAccentColor : .systemRed
-        for (toggle, key) in zip(toggles, modifiers) {
-            toggle.state = value.components(separatedBy: "+").contains(key) ? .on : .off
+        preview.show(value, recording: recording != nil)
+        clear.isHidden = value == "none" || recording != nil
+        for (index, key) in modifiers.enumerated() {
+            toggles.setSelected(value.components(separatedBy: "+").contains(key), forSegment: index)
         }
     }
 
@@ -295,7 +367,7 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
 
     @objc private func insertKey(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
-        let flags = zip(toggles, modifiers).compactMap { $0.state == .on && $1 != key ? $1 : nil }
+        let flags = selectedFlags.filter { $0 != key }
         action.stringValue = (flags + [key]).joined(separator: "+")
         updateMapping()
     }
@@ -303,8 +375,7 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
     @objc private func changeFlags() {
         let keys = ActionParser.normalize(action.stringValue).components(separatedBy: "+")
             .filter { !modifiers.contains($0) && $0 != "none" }
-        action.stringValue = (zip(toggles, modifiers).compactMap { $0.state == .on ? $1 : nil } + keys).joined(
-            separator: "+")
+        action.stringValue = (selectedFlags + keys).joined(separator: "+")
         updateMapping()
     }
 
@@ -316,6 +387,7 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
     @objc private func toggleRecording() {
         if recording != nil { stopRecording(); return }
         record.title = L("Cancel")
+        record.bezelColor = .systemRed
         recording = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             self.stopRecording()
@@ -327,6 +399,7 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
             self.updateMapping()
             return nil
         }
+        updatePreview()
     }
 
     func stopRecording() {
@@ -334,6 +407,8 @@ final class MappingEditor: NSObject, NSTextFieldDelegate {
             NSEvent.removeMonitor(recording)
             self.recording = nil
             record.title = L("Record shortcut")
+            record.bezelColor = .controlAccentColor
+            updatePreview()
         }
     }
 }

@@ -14,7 +14,9 @@ Requires macOS 13 or later and Xcode 16.3 or later to build.
 
 1. Quit other TourBox drivers. If upgrading from the older multi-process
    macOS port, use its uninstall script first to retire the old background services.
-2. Run `./Scripts/install.sh` to build and open `~/Applications/TuxBox.app`.
+2. Download the universal ZIP from [GitHub Releases](https://github.com/batkiz/tuxbox-macos/releases),
+   extract it and move `TuxBox.app` to Applications. To build from source,
+   run `./Scripts/install.sh` to build and open `~/Applications/TuxBox.app`.
    To build only, run `./Scripts/build-apps.sh`. The result is `dist/TuxBox.app`.
 3. Select **Allow Accessibility** and enable TuxBox under **System Settings →
    Privacy & Security → Accessibility**. Allow Bluetooth if using wireless mode.
@@ -23,17 +25,21 @@ Requires macOS 13 or later and Xcode 16.3 or later to build.
    menu offers Start, Stop, Restart, Reload Profiles and Quit. Quitting
    releases held inputs and stops the service.
 
-Local builds are ad-hoc signed and have not been notarized. To uninstall,
-disable Launch at login, quit TuxBox and run `./Scripts/uninstall.sh`.
+Release and local builds are ad-hoc signed and have not been notarized.
+To uninstall, disable Launch at login, quit TuxBox and remove the app.
+For script installations, run `./Scripts/uninstall.sh`.
 Profiles and backups remain on disk.
 
 ## Map controls
 
 - Choose the 20-control Elite / Elite Plus / Neo layout or the 12-control Lite
   layout in **Device settings**. Hidden bindings survive layout changes.
-- While the configuration window is focused, press or rotate a control to
-  select it, or use the table. Record a shortcut, insert a mouse or media
-  action, or edit the raw binding. Save with ⌘S and switch apps to test.
+- Select a control in the sidebar, click the device diagram or operate your
+  TourBox while the window is focused. Click the left or right edge of a
+  knob or dial to choose a direction. On the scroll wheel, use the top or
+  bottom. Click the center for a press.
+- Record a shortcut, insert a mouse or media action, or expand **Raw mapping**
+  to edit the binding. Save with ⌘S and switch apps to test.
 - Select **Use as modifier**, set a base action and pick a second control
   under **Modifier combinations**. The second control's trigger menu also
   lists the available combinations. Each rotary tick fires once.
@@ -56,7 +62,9 @@ activates a profile.** Clear the app fields for title-only matching. The first
 enabled match in alphabetical order wins. Title polling runs only when a
 title rule is enabled. Some applications do not expose their window titles.
 
-Import and export individual `.profile` files. Rename or replace conflicting
+Click the profile name above the device to switch profiles. Use **+** to create
+a profile and **…** to duplicate, delete, import or export it. Import and export
+use individual `.profile` files. Rename or replace conflicting
 imports. [Examples](Examples/) contains starter profiles adapted for VS Code,
 Firefox, GIMP and Krita. Check application names and shortcuts on your Mac.
 Imported Control bindings stay Control. Use `KEY_LEFTMETA` for Command.
@@ -121,6 +129,21 @@ machine and ordered event delivery. `TuxBoxApp` owns the menu bar, lifecycle
 and AppKit editor. Tests use temporary files, simulated controllers and
 offscreen windows. Verify hardware behavior separately for each model and
 firmware. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks.
+
+## Release
+
+Push a stable version tag from the commit to publish. Replace the example
+version with the next release number.
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The [release workflow](.github/workflows/release.yml) runs CI, sets the app
+version from the tag, and publishes generated release notes, a universal ZIP
+for Apple Silicon and Intel, and its SHA-256 checksum. To test packaging
+locally without publishing, run `./Scripts/build-apps.sh v1.2.3`.
 
 Independent of TourBox Tech Inc. Distributed under the [MIT license](LICENSE).
 Thanks to Scott Bowman and the TuxBox contributors for the protocol and

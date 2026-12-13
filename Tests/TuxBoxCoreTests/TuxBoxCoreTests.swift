@@ -158,16 +158,12 @@ import Testing
     engine.handle(control: .top, pressed: true)
     engine.handle(control: .side, pressed: true)
     engine.handle(control: .top, pressed: false)
+    #expect(emitter.records.isEmpty)
     engine.handle(control: .side, pressed: false)
-
-    #expect(
-        emitter.records == [
-            .press([.key("KEY_C")]),
-            .release([.key("KEY_C")])
-        ])
+    #expect(emitter.records == [.tap([.key("KEY_C")])])
 }
 
-@Test func comboReleaseRestoresItsOwnerWhenAnotherModifierIsActive() {
+@Test func comboReleaseNeverRepressesConsumedBase() {
     var profile = Profile(name: "test")
     profile.modifierButtons = [.top, .side]
     profile.modifierBaseActions[.top] = "KEY_LEFTSHIFT"
@@ -188,117 +184,11 @@ import Testing
             .release([.key("KEY_LEFTSHIFT")]),
             .press([.key("KEY_C")]),
             .press([.key("KEY_LEFTALT")]),
-            .release([.key("KEY_C")]),
-            .press([.key("KEY_LEFTSHIFT")])
+            .release([.key("KEY_C")])
         ])
 }
 
-@Test func virtualHIDEmitterKeepsCommandInKeyboardReports() {
-    let sender = RecordingVirtualHIDSender()
-    let emitter = VirtualHIDInputEmitter(virtualHID: sender)
-
-    emitter.press([.key("KEY_LEFTMETA")], modifierDelayMS: 0)
-    emitter.press([.key("KEY_C")], modifierDelayMS: 0)
-    emitter.release([.key("KEY_C")])
-    emitter.release([.key("KEY_LEFTMETA")])
-
-    #expect(
-        sender.keyboardReports == [
-            .init(modifiers: 1 << 3, keys: []),
-            .init(modifiers: 1 << 3, keys: [0x06]),
-            .init(modifiers: 1 << 3, keys: []),
-            .init(modifiers: 0, keys: [])
-        ])
-}
-
-@Test func virtualHIDEmitterSendsConsumerAndPointingReports() {
-    let sender = RecordingVirtualHIDSender()
-    let emitter = VirtualHIDInputEmitter(virtualHID: sender)
-
-    emitter.press([.key("KEY_VOLUMEUP")], modifierDelayMS: 0)
-    emitter.release([.key("KEY_VOLUMEUP")])
-    emitter.press([.mouseButton(.left)], modifierDelayMS: 0)
-    emitter.release([.mouseButton(.left)])
-    emitter.tap([.scroll(vertical: 1, horizontal: -1)], modifierDelayMS: 0)
-
-    #expect(
-        sender.consumerReports == [
-            [0x00e9],
-            []
-        ])
-    #expect(
-        sender.pointingReports == [
-            .init(buttons: 1, vertical: 0, horizontal: 0),
-            .init(buttons: 0, vertical: 0, horizontal: 0),
-            .init(buttons: 0, vertical: 1, horizontal: -1)
-        ])
-}
-
-@Test func virtualHIDEmitterReportsSendFailures() {
-    let sender = RecordingVirtualHIDSender()
-    sender.succeeds = false
-    let emitter = VirtualHIDInputEmitter(virtualHID: sender)
-    var failures: [String] = []
-    emitter.onSendFailure = { failures.append($0) }
-
-    emitter.press([.key("KEY_A")], modifierDelayMS: 0)
-    emitter.press([.key("KEY_VOLUMEUP")], modifierDelayMS: 0)
-    emitter.press([.mouseButton(.left)], modifierDelayMS: 0)
-    emitter.tap([.scroll(vertical: 1, horizontal: 0)], modifierDelayMS: 0)
-    emitter.releaseAll()
-
-    #expect(
-        failures == [
-            "keyboard press KEY_A",
-            "consumer press KEY_VOLUMEUP",
-            "mouse press left",
-            "scroll",
-            "releaseAll keyboard",
-            "releaseAll consumer",
-            "releaseAll pointing"
-        ])
-}
-
-private final class RecordingVirtualHIDSender: VirtualHIDReportSending {
-    struct KeyboardReport: Equatable {
-        var modifiers: UInt8
-        var keys: Set<UInt16>
-    }
-
-    struct PointingReport: Equatable {
-        var buttons: UInt32
-        var vertical: Int8
-        var horizontal: Int8
-    }
-
-    var keyboardReports: [KeyboardReport] = []
-    var consumerReports: [Set<UInt16>] = []
-    var pointingReports: [PointingReport] = []
-    var succeeds = true
-    var state: VirtualHIDState { .ready }
-
-    func sendKeyboardReport(modifiers: UInt8, keys: Set<UInt16>) -> Bool {
-        keyboardReports.append(.init(modifiers: modifiers, keys: keys))
-        return succeeds
-    }
-
-    func sendConsumerReport(keys: Set<UInt16>) -> Bool {
-        consumerReports.append(keys)
-        return succeeds
-    }
-
-    func sendPointingReport(buttons: UInt32, vertical: Int8, horizontal: Int8) -> Bool {
-        pointingReports.append(
-            .init(
-                buttons: buttons,
-                vertical: vertical,
-                horizontal: horizontal
-            ))
-        return succeeds
-    }
-}
-
-private final class RecordingInputEmitter: InputEmitting {
+final class RecordingInputEmitter: InputEmitting {
     enum Record: Equatable {
         case press([InputAtom])
         case release([InputAtom])

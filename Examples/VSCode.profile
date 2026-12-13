@@ -1,0 +1,25 @@
+[profile]
+name = VSCode
+window_class = Visual Studio Code
+app_id = com.microsoft.VSCode
+
+[mappings]
+side = KEY_LEFTCTRL+KEY_SPACE
+top = KEY_LEFTMETA+KEY_SLASH
+tall = KEY_LEFTMETA+KEY_DOT
+short = KEY_F2
+c1 = KEY_LEFTMETA+KEY_Z
+c2 = KEY_LEFTMETA+KEY_LEFTSHIFT+KEY_Z
+dpad_up = KEY_LEFTALT+KEY_UP
+dpad_down = KEY_LEFTALT+KEY_DOWN
+dpad_left = KEY_LEFTCTRL+KEY_PAGEUP
+dpad_right = KEY_LEFTCTRL+KEY_PAGEDOWN
+scroll_click = KEY_LEFTMETA+KEY_B
+dial_click = KEY_F12
+tour = KEY_LEFTMETA+KEY_LEFTSHIFT+KEY_P
+scroll_up = REL_WHEEL:1
+scroll_down = REL_WHEEL:-1
+knob_cw = KEY_LEFTMETA+KEY_EQUAL
+knob_ccw = KEY_LEFTMETA+KEY_MINUS
+dial_cw = KEY_LEFTMETA+KEY_LEFTSHIFT+KEY_RIGHTBRACE
+dial_ccw = KEY_LEFTMETA+KEY_LEFTSHIFT+KEY_LEFTBRACE

@@ -1,13 +1,16 @@
 #!/bin/zsh
 set -euo pipefail
 
-LABEL="com.tuxbox.driver"
-VIRTUAL_HID_LABEL="com.tuxbox.virtualhid"
-/bin/launchctl bootout "gui/$(id -u)/${LABEL}" 2>/dev/null || true
-sudo /bin/launchctl bootout "system/${VIRTUAL_HID_LABEL}" 2>/dev/null || true
-rm -f "${HOME}/Library/LaunchAgents/${LABEL}.plist"
-rm -rf "${HOME}/Applications/TuxBox.app" "${HOME}/Applications/TuxBox Driver.app"
-sudo rm -f "/Library/LaunchDaemons/${VIRTUAL_HID_LABEL}.plist"
-sudo rm -f "/Library/Application Support/TuxBox/TuxBoxVirtualHIDHelper"
-sudo rm -f "/Library/Application Support/TuxBox/virtualhid.sock"
-echo "Removed the apps, LaunchAgent, and TuxBox VirtualHID helper. Profiles and Karabiner VirtualHIDDevice were preserved."
+app="$HOME/Applications/TuxBox.app"
+if [[ -d "$app" ]]; then
+    if [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != com.tuxbox.macos ]]; then
+        echo "Unrecognized application at $app" >&2
+        exit 1
+    fi
+    if pgrep -x TuxBoxApp >/dev/null; then
+        echo "Disable Launch at login and quit TuxBox from the menu bar first." >&2
+        exit 1
+    fi
+    rm -rf "$app"
+fi
+echo "Removed TuxBox. Profiles and backups are preserved in ~/.config/tuxbox."

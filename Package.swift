@@ -7,36 +7,13 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .library(name: "TuxBoxCore", targets: ["TuxBoxCore"]),
-        .executable(name: "TuxBoxDriver", targets: ["TuxBoxDriver"]),
-        .executable(name: "TuxBoxVirtualHIDHelper", targets: ["TuxBoxVirtualHIDHelper"]),
-        .executable(name: "TuxBoxApp", targets: ["TuxBoxApp"]),
+        .executable(name: "TuxBoxApp", targets: ["TuxBoxApp"])
     ],
     targets: [
-        .target(
-            name: "TuxBoxCore",
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-                .linkedFramework("CoreBluetooth"),
-                .linkedFramework("IOKit"),
-            ]
-        ),
-        .executableTarget(
-            name: "TuxBoxDriver",
-            dependencies: ["TuxBoxCore"]
-        ),
-        .executableTarget(
-            name: "TuxBoxVirtualHIDHelper",
-            dependencies: ["TuxBoxCore"]
-        ),
-        .executableTarget(
-            name: "TuxBoxApp",
-            dependencies: ["TuxBoxCore"],
-            resources: [.process("Resources")]
-        ),
-        .testTarget(
-            name: "TuxBoxCoreTests",
-            dependencies: ["TuxBoxCore"]
-        ),
+        .target(name: "TuxBoxCore"),
+        .executableTarget(name: "TuxBoxApp", dependencies: ["TuxBoxCore"], resources: [.process("Resources")]),
+        .testTarget(name: "TuxBoxCoreTests", dependencies: ["TuxBoxCore"]),
+        .testTarget(name: "TuxBoxAppTests", dependencies: ["TuxBoxApp", "TuxBoxCore"])
     ],
     swiftLanguageModes: [.v5]
 )

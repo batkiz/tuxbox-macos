@@ -2,155 +2,97 @@
 
 [English](README.md)
 
-使用 Swift 与 SwiftUI 编写的 TourBox macOS 原生驱动和配置应用。
+用 TourBox 控制 Mac 上的应用。TuxBox 参考 [Linux 版 TuxBox](https://github.com/AndyCappDev/tuxbox)，
+把设备驱动、配置编辑器和菜单栏服务放在同一个 AppKit 应用里。关闭窗口后，映射继续生效。
+应用以当前用户身份运行，通过 Core Graphics 和 AppKit 发送输入，无需额外的驱动或 root 服务。
 
-TuxBox for macOS 支持 USB 串口和 Bluetooth LE 连接，可根据前台应用切换
-配置方案，并通过 Karabiner VirtualHIDDevice 输出键盘、媒体键、鼠标按键和滚动事件。
+## 开始使用
 
-> [!IMPORTANT]
-> 这是独立的社区项目，与 TourBox Tech Inc. 和 Karabiner 项目没有隶属、
-> 赞助或官方支持关系。
+需要 macOS 13 或更高版本。源码构建需要 Xcode 16.3 或更高版本。
 
-## 功能
+1. 退出占用 TourBox 的其他驱动。若安装过旧版，请先使用旧版的卸载脚本停用它的后台服务。
+2. 在项目目录运行 `./Scripts/install.sh`。脚本会构建、本地签名并打开 `~/Applications/TuxBox.app`。
+   仅构建可运行 `./Scripts/build-apps.sh`，产物在 `dist/TuxBox.app`。
+3. 点击「授权辅助功能」，在「系统设置 → 隐私与安全性 → 辅助功能」中允许 TuxBox 发送输入。
+   蓝牙连接还需要蓝牙权限。重新构建后，系统可能要求重新授权。
+4. 在菜单栏选择「登录时启动」即可开机登录后运行。菜单也提供启动、停止、重新启动、重载配置和退出。
+   退出 TuxBox 会停止服务并释放按住的键。
 
-- 自动连接 USB Serial 和 Bluetooth LE
-- 键盘快捷键、按住修饰键、鼠标按键、滚动和媒体键
-- 普通、双击、松开触发和修饰键组合动作
-- 根据 Bundle ID 或应用名称自动切换配置方案
-- 可配置 knob、scroll wheel 和 dial 触觉反馈
-- 支持英文和简体中文的原生 SwiftUI 配置应用
-- 通过当前用户的 LaunchAgent 登录自启
-- 兼容上游 TuxBox 的 `~/.config/tuxbox` 配置目录
+本地构建使用临时签名，未经公证。卸载时先取消登录启动、退出应用，再运行 `./Scripts/uninstall.sh`。
+配置和备份会保留。
 
-## 架构与权限
+## 配置控件
 
-| 组件 | 职责 | 权限 |
-| --- | --- | --- |
-| `TuxBoxApp` | SwiftUI 配置编辑和驱动控制 | 当前用户 |
-| `TuxBoxDriver` | 设备连接、配置方案、触觉反馈和按键状态 | 当前用户 |
-| `TuxBoxVirtualHIDHelper` | 校验固定格式的 report 并转发给 Karabiner | root |
-| Karabiner VirtualHIDDevice | 向 macOS 提供虚拟键盘和指针设备 | 外部依赖 |
+- 在「设备设置」中选用 Elite / Elite Plus / Neo 的 20 控件布局或 Lite 的 12 控件布局。
+  切换布局会保留其他控件的映射。
+- 配置窗口位于前台时，直接按下或转动设备上的控件即可选中它，也可以使用左侧列表。
+  录制快捷键、插入鼠标或媒体动作，或直接编辑映射文本。按 ⌘S 保存并立即生效。切到目标应用测试。
+- 勾选「用作修饰键」，为单独按下配置基础动作，在「组合动作」中选择第二个控件。
+  也可先选择第二个控件，再从「触发方式」选择组合。每次旋转都触发一次动作。
+- 双击的第一次按下会立即触发普通动作。启用「松开时触发」后，首次松开触发普通动作并开始计时，
+  第二次按下触发双击动作。修饰键参与组合后会取消待触发的基础动作。
+- 「方案设置」可调整双击间隔、修饰键延迟和触觉反馈。旋钮、滚轮、转盘及各自的组合可以单独覆盖强度和速度。
+  Lite 和识别为 Neo 的 USB 设备默认不发送触觉包，可在设备设置中强制启用。
 
-helper 只接受安装时指定用户的本机连接，也不提供任意命令执行能力；协议仅支持
-键盘、consumer、pointing 和就绪状态 report。
+## 应用方案
 
-## 运行要求
+`default` 始终启用，用于未匹配到其他方案的情况。新建或复制方案后，点击「3 秒后捕获窗口」并切换到目标应用。
+Bundle ID 或应用名按完整文本匹配，窗口标题按子串匹配，均忽略大小写。**任意一项命中即可**。
+若仅匹配某个文档，请清空 Bundle ID 和应用名。有多个匹配时按方案名称排序，使用第一个已启用方案。
+只有启用了窗口标题规则才会定时读取标题。部分应用不提供标题。
 
-- macOS 13 Ventura 或更高版本
-- Xcode 16.3 或更高版本，包含 Command Line Tools
-- 已安装并激活的
-  [Karabiner VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
-- 兼容的 TourBox 控制器
+支持导入、导出单个 `.profile` 文件。同名导入时可重命名或替换。
+[Examples](Examples/) 提供 VS Code、Firefox、GIMP 和 Krita 示例，可导入后根据本机名称和快捷键调整。
+导入的 Control 键仍为 Control，Command 对应 `KEY_LEFTMETA`。
 
-安装 Karabiner-Elements 是获得并激活 VirtualHIDDevice 最简单的方式。
-TuxBox **不会**下载、安装、激活或更新 Karabiner。
+## 文件与连接
 
-目前还没有预编译或公证发行版；下面的脚本会在本机完成构建并使用 ad-hoc 签名。
+首次运行创建 `~/.config/tuxbox/profiles/default.profile`。每个方案单独保存，原子写入，
+覆盖或删除前会在 `~/.config/tuxbox/backups/` 保留最近五份备份。
+本版使用上游独立方案格式，不迁移旧的合并配置或早期 macOS 版本的私有字段。
 
-## 安装
+`~/.config/tuxbox/config.conf` 可按以下示例设置。
 
-克隆仓库后，先安装用户态应用和 LaunchAgent：
+```ini
+[device]
+controller_model = elite
+connection = auto
+# usb_port = /dev/cu.usbmodem1234
+ctrl_key = left
+modifier_delay = 0
+window_poll_interval = 0.2
+force_haptics = false
+```
+
+- `auto` 优先 USB，未连接时回退蓝牙，插入 USB 后自动接管。`usb` 不会扫描蓝牙，`ble` 不探测串口。
+  蓝牙每轮扫描 10 秒，重试间隔从 5 秒逐渐增加到 60 秒，连接成功后重置。
+- IOKit 自动筛选 USB ID `c251:2005`、`2e3c:5740` 或厂商名称含 TourBox 的设备。
+  共享 ID `cafe:4001` 需要厂商名称匹配。自动探测要求至少 20 字节解锁响应。手动指定端口会跳过筛选。
+- `ctrl_key` 支持 `left`、`right`、`capslock`。键盘组合可配置修饰键延迟，鼠标组合至少等待 15 毫秒。
+- `REL_DIAL` 使用水平滚动。`KEY_STOPCD` 使用 ⌘.，由目标应用决定是否支持停止操作。
+  部分系统快捷键、媒体键、需要真实 HID 设备的应用可能不接受合成事件。
+
+也可从终端运行打包后的程序。`--usb` 和 `--ble` 互斥并覆盖文件设置。
+`--config` 指向设备配置，方案目录位于该文件旁边。`-v` 会记录触发的映射，按需启用。
 
 ```sh
-./Scripts/install.sh
+dist/TuxBox.app/Contents/MacOS/TuxBoxApp --background --usb -v
+dist/TuxBox.app/Contents/MacOS/TuxBoxApp --ble --config /path/to/config.conf
 ```
 
-再安装权限受限的 VirtualHID bridge：
-
-```sh
-./Scripts/install-virtualhid-helper.sh
-```
-
-第二个脚本会先解释 root 组件的用途并请求确认，之后才调用 `sudo`。安装位置：
-
-- `TuxBox.app` 和 `TuxBox Driver.app`：`~/Applications`
-- `com.tuxbox.driver.plist`：`~/Library/LaunchAgents`
-- `TuxBoxVirtualHIDHelper`：`/Library/Application Support/TuxBox`
-- `com.tuxbox.virtualhid.plist`：`/Library/LaunchDaemons`
-
-macOS 首次询问时，请允许 TuxBox Driver 使用蓝牙。设置中显示
-**Karabiner VirtualHIDDevice：已就绪** 后，映射才会产生输入事件。
-
-## 日志和排查
-
-驱动和 helper 使用独立日志：
-
-```sh
-tail -f "$HOME/Library/Application Support/TuxBox/driver.log"
-sudo tail -f "/Library/Logs/TuxBox/virtualhid.log"
-```
-
-如果映射没有生效：
-
-1. 确认 Karabiner VirtualHIDDevice 已激活。
-2. 确认 helper 日志中的 keyboard 和 pointing 都已就绪。
-3. 确认 GUI 和驱动使用了预期的配置方案。
-4. 如果拉取的更新修改了 helper 协议，重新构建并安装 TuxBox helper。
-
-bridge 当前对应 Karabiner client protocol version 7。未来 Karabiner 更改协议时，
-可能需要同步更新 TuxBox。
-
-## 配置
-
-TuxBox 读写与上游兼容的文件：
-
-```text
-~/.config/tuxbox/config.conf
-~/.config/tuxbox/profiles/*.profile
-```
-
-在 GUI 中保存后会向驱动发送 `SIGHUP`，无需重启即可加载配置。
+手动编辑文件后，通过菜单栏重载或向运行中的程序发送 `SIGHUP`。如有未保存修改，编辑器会先询问如何处理。
 
 ## 开发
 
 ```sh
-# 检查格式
-xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
-
-# 运行测试
 swift test --disable-sandbox
-
-# 在 dist/ 下构建应用包和 helper
+xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
 ./Scripts/build-apps.sh
 ```
 
-提交 Pull Request 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+`TuxBoxCore` 包含 USB、CoreBluetooth、窗口监控、映射状态机和输入队列。
+`TuxBoxApp` 管理菜单栏、应用生命周期和 AppKit 编辑器。测试使用临时目录、模拟串口和离屏窗口，
+仍需通过实际控制器确认不同型号与固件的行为。
 
-## 卸载
-
-```sh
-./Scripts/uninstall.sh
-```
-
-卸载脚本会删除 TuxBox 应用、LaunchAgent、LaunchDaemon、helper 和 socket，
-但会保留用户配置方案以及 Karabiner VirtualHIDDevice。
-
-## 当前限制
-
-- 本仓库只支持 macOS；Linux 的 uinput、systemd、X11 和 Wayland 请使用上游项目。
-- USB 自动发现目前匹配 `/dev/cu.usbmodem*`；也可通过 `[device] usb_port` 固定路径。
-- 前台配置匹配使用 Bundle ID 和应用名称。macOS 会限制其他进程读取窗口标题。
-- 尚未保证所有 TourBox 型号与固件组合均可兼容。
-
-## 致谢
-
-这个项目建立在以下开源工作的基础上：
-
-- [TuxBox](https://github.com/AndyCappDev/tuxbox)，由
-  [Scott Bowman（AndyCappDev）](https://github.com/AndyCappDev) 创建。感谢其
-  TourBox 协议研究、配置模型、Linux 驱动和社区工作。
-- [Karabiner-DriverKit-VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
-  和 [Karabiner-Elements](https://github.com/pqrs-org/Karabiner-Elements)，由
-  [Fumihiko Takayama](https://github.com/tekezo) 及贡献者维护。感谢其在 macOS
-  上提供可靠的虚拟 HID 基础。
-
-感谢这两个项目让原生 macOS 实现成为可能。详细说明见
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
-## 许可证
-
-TuxBox for macOS 使用 [MIT License](LICENSE)。根据上游许可要求，项目保留了
-原 TuxBox 的版权声明。
-
-TourBox 是 TourBox Tech Inc. 的商标。Karabiner 是 pqrs.org 的项目。
-本文使用这些名称仅用于说明兼容性，不代表任何形式的官方认可。
+本项目独立于 TourBox Tech Inc.，采用 [MIT 许可证](LICENSE)。
+协议和控制器图示源于 Scott Bowman 及贡献者维护的 TuxBox，详见[第三方声明](THIRD_PARTY_NOTICES.md)。

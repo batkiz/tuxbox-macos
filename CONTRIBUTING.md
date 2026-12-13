@@ -1,41 +1,33 @@
 # Contributing
 
-Thanks for helping improve TuxBox for macOS.
+Use macOS 13 or later and Xcode 16.3 or later. Keep profiles, logs, local
+builds and signing material out of source control.
 
-## Before you start
-
-- Use macOS 13 or later with Xcode 16.3 or later.
-- Install and activate Karabiner VirtualHIDDevice for end-to-end input testing.
-- Keep changes focused. Root-helper and input-state changes need extra care
-  because a defect can leave keys or mouse buttons held.
-- Do not commit local profiles, logs, `.build/`, or `dist/`.
-
-## Validate a change
+## Local checks
 
 ```sh
-xcrun swift-format format --in-place --recursive \
-  Sources Tests Scripts/render-app-icon.swift
-xcrun swift-format lint --recursive \
-  Sources Tests Scripts/render-app-icon.swift
+xcrun swift-format format --in-place --recursive Sources Tests
+xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
 swift test --disable-sandbox
 ./Scripts/build-apps.sh
 ```
 
-Add regression tests for changes to event ordering, modifiers, profile parsing,
-HID reports, or connection recovery.
+Run tests with a writable temporary directory. The suite uses fake transports,
+pseudo-terminals and an input recorder. AppKit tests build the configuration
+window offscreen. Set TUXBOX_PREVIEWS to an existing directory to save PNGs
+from the layout test.
 
-## Pull requests
+## Reviewing changes
 
-Describe:
+Keep transport callbacks, application state and input scheduling on the main
+queue. Test both release orders for chords, pending output during reload and
+disconnect, and the profile format after two saves. Verify a new mapping in
+the editor and in the native output path. Compare protocol changes with the
+upstream TuxBox driver.
 
-1. The user-visible problem.
-2. The event or connection sequence that reproduces it.
-3. The tests and physical-device checks you performed.
-4. Any root-helper or Karabiner protocol impact.
+For hardware testing, quit any other driver, start the packaged application
+and use a disposable profile. Report the model, firmware, transport, macOS
+version, trigger sequence, expected result and checks performed. Separate
+simulated coverage from physical device observations.
 
-Avoid unrelated formatting or generated files in a behavioral pull request.
-
-## Reporting security issues
-
-Please follow [SECURITY.md](SECURITY.md) rather than opening a public issue for
-a vulnerability involving the root helper, local socket, or input injection.
+For security issues see [SECURITY.md](SECURITY.md).

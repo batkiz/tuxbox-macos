@@ -1,127 +1,193 @@
 import Foundation
 
+/// Single owner of connection arbitration and the active mapping. Transport
+/// callbacks, workspace notifications and AppKit commands all run on main.
 public final class DriverCoordinator: TourBoxTransportDelegate {
-    public var onStatus: ((String) -> Void)?
-    public var onProfileChange: ((Profile) -> Void)?
+    public var onChange: (() -> Void)?
+    public var onControl: ((Control) -> Void)?
+    public var onMappingTriggered: ((MappingTrigger) -> Void)?
+    public private(set) var configuration: Configuration
+    public private(set) var activeProfile: Profile
+    public private(set) var running = false
+    public private(set) var deviceName: String?
+    public private(set) var connectionError: String?
+    public var editing = false {
+        didSet { if editing != oldValue { engine.reset() } }
+    }
 
     private let store: ConfigStore
-    private let emitter: VirtualHIDInputEmitter
+    private let options: DriverOptions
+    private var connection: ConnectionMode { options.connection ?? configuration.device.connection }
     private let monitor = ForegroundAppMonitor()
-    private let usb: USBTransport
-    private let ble = BLETransport()
-    private var configuration: Configuration
-    private var engine: ButtonEventEngine
-    private var activeProfile: Profile
+    private var usb: any TourBoxTransport
+    private let ble: any TourBoxTransport
+    private let makeUSB: (String?) -> any TourBoxTransport
+    private var active: (any TourBoxTransport)?
+    private var bleFallback: DispatchWorkItem?
+    private let engine: ButtonEventEngine
 
-    public init(store: ConfigStore = ConfigStore()) throws {
+    public convenience init(store: ConfigStore = ConfigStore(), options: DriverOptions = DriverOptions()) throws {
+        try self.init(
+            store: store, emitter: NativeInputEmitter(), ble: BLETransport(), options: options,
+            makeUSB: { USBTransport(path: $0) })
+    }
+
+    init(
+        store: ConfigStore, emitter: InputEmitting, ble: any TourBoxTransport,
+        options: DriverOptions = DriverOptions(), makeUSB: @escaping (String?) -> any TourBoxTransport
+    ) throws {
         self.store = store
+        self.options = options
+        self.ble = ble
+        self.makeUSB = makeUSB
         configuration = try store.load()
         activeProfile = configuration.defaultProfile
-        emitter = VirtualHIDInputEmitter()
         engine = ButtonEventEngine(
-            profile: activeProfile,
-            emitter: emitter,
-            defaultModifierDelayMS: configuration.device.modifierDelayMS
-        )
-        usb = USBTransport(path: configuration.device.usbPort)
+            profile: activeProfile, emitter: emitter,
+            defaultModifierDelayMS: configuration.device.modifierDelayMS)
+        engine.controlKey = configuration.device.controlKey
+        usb = makeUSB(options.port ?? configuration.device.usbPort)
         usb.delegate = self
         ble.delegate = self
-        emitter.onSendFailure = { [weak self] detail in
-            self?.onStatus?("HID send failed: \(detail)")
-        }
-        engine.onMappingTriggered = { [weak self] trigger in
-            self?.onStatus?("Mapping: \(trigger.inputDescription) -> \(trigger.action)")
-        }
+        (ble as? BLETransport)?.initialHaptics = { [weak self] in self?.hapticConfig }
+        engine.onMappingTriggered = { [weak self] trigger in self?.onMappingTriggered?(trigger) }
         monitor.onChange = { [weak self] info in self?.selectProfile(for: info) }
     }
 
+    public static func captureWindow() -> WindowInfo { ForegroundAppMonitor.current(withTitle: true) }
+
     public func start() {
-        onStatus?("Virtual HID: \(emitter.virtualHIDState.description)")
-        monitor.start()
-        usb.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self, case .connected = usb.state else {
-                self?.ble.start()
-                return
+        guard !running else { return }
+        running = true
+        monitor.start(configuration: configuration)
+        switch connection {
+        case .usb: usb.start()
+        case .ble: ble.start()
+        case .auto:
+            usb.start()
+            scheduleBLEFallback()
+        }
+        onChange?()
+    }
+
+    private func scheduleBLEFallback() {
+        guard running, connection == .auto, bleFallback == nil,
+            ble.state == .stopped, active == nil
+        else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.bleFallback = nil
+            if self.running && self.connection == .auto && self.active == nil {
+                self.ble.start()
             }
         }
-        onStatus?("Driver started with profile \(activeProfile.name)")
+        bleFallback = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
     public func stop() {
+        guard running else { return }
+        running = false
         monitor.stop()
+        bleFallback?.cancel()
+        bleFallback = nil
         usb.stop()
         ble.stop()
+        active = nil
+        deviceName = nil
+        connectionError = nil
         engine.reset()
-        onStatus?("Driver stopped")
+        onChange?()
     }
 
-    public func reload() {
-        do {
-            configuration = try store.load()
-            engine.defaultModifierDelayMS = configuration.device.modifierDelayMS
-            activeProfile =
-                configuration.profiles.first(where: {
-                    $0.name == activeProfile.name && ($0.enabled || $0.name == "default")
-                })
-                ?? configuration.defaultProfile
+    public func reload() throws {
+        let next = try store.load()
+        let reconnect =
+            (options.connection == nil && next.device.connection != configuration.device.connection)
+            || (options.port == nil && next.device.usbPort != configuration.device.usbPort)
+        let wasRunning = running
+        if reconnect {
+            stop()
+            usb.delegate = nil
+            usb = makeUSB(options.port ?? next.device.usbPort)
+            usb.delegate = self
+        }
+        configuration = next
+        engine.defaultModifierDelayMS = next.device.modifierDelayMS
+        engine.controlKey = next.device.controlKey
+        let previous = activeProfile
+        if running {
+            // Reevaluate the current window even if the previous name still exists.
+            monitor.start(configuration: next)
+        } else {
+            activeProfile = next.defaultProfile
+        }
+        if !running || previous == activeProfile {
             engine.setProfile(activeProfile)
             sendHaptics()
-            onProfileChange?(activeProfile)
-            onStatus?("Configuration reloaded")
-        } catch {
-            onStatus?("Could not reload configuration: \(error.localizedDescription)")
         }
+        if reconnect && wasRunning { start() }
+        onChange?()
     }
 
     public func transport(_ transport: AnyObject, didReceive byte: UInt8) {
-        engine.handle(byte: byte)
-    }
-
-    public func transport(_ transport: AnyObject, didChange state: TransportState) {
-        if transport === usb {
-            switch state {
-            case .connected:
-                engine.reset()
-                ble.stop()
-                sendHaptics()
-            case .searching, .failed, .stopped:
-                engine.reset()
-                if case .searching = state, case .stopped = ble.state {
-                    ble.start()
-                }
-            case .connecting:
-                break
-            }
-            onStatus?("USB: \(state.description)")
+        guard running, transport === active, let event = TourBoxProtocol.decode(byte),
+            configuration.device.controllerModel.controls.contains(event.control)
+        else { return }
+        if editing {
+            if event.pressed { onControl?(event.control) }
         } else {
-            switch state {
-            case .connected:
-                engine.reset()
-                sendHaptics()
-            case .searching, .failed, .stopped:
-                engine.reset()
-            case .connecting:
-                break
-            }
-            onStatus?("Bluetooth: \(state.description)")
+            engine.handle(control: event.control, pressed: event.pressed)
         }
     }
 
-    private func selectProfile(for window: WindowInfo) {
-        let match =
-            configuration.profiles.first { $0.name != "default" && $0.matches(window) }
-            ?? configuration.defaultProfile
-        guard match.name != activeProfile.name else { return }
+    public func transport(_ transport: AnyObject, didChange state: TransportState) {
+        guard running else { return }
+        let isUSB = transport === usb
+        guard isUSB ? connection != .ble : transport === ble && connection != .usb && active !== usb else { return }
+        switch state {
+        case .connected(let name):
+            engine.reset()
+            active = isUSB ? usb : ble
+            deviceName = (isUSB ? "USB · " : "BLE · ") + name
+            connectionError = nil
+            if isUSB {
+                bleFallback?.cancel()
+                bleFallback = nil
+                if ble.state != .stopped { ble.stop() }
+            }
+            sendHaptics()
+        case .searching, .failed, .stopped:
+            if transport === active {
+                engine.reset()
+                active = nil
+                deviceName = nil
+            }
+            if case .failed(let reason) = state, active == nil { connectionError = reason }
+            if isUSB { scheduleBLEFallback() }
+        case .connecting: break
+        }
+        onChange?()
+    }
+
+    func selectProfile(for window: WindowInfo) {
+        let match = configuration.profile(for: window)
+        guard match != activeProfile else { return }
         activeProfile = match
         engine.setProfile(match)
         sendHaptics()
-        onProfileChange?(match)
-        onStatus?("Profile: \(match.name) for \(window.appName)")
+        onChange?()
+    }
+
+    private var hapticConfig: HapticConfig? {
+        let device = configuration.device
+        if !device.forceHaptics && (device.controllerModel == .lite || (active as? USBTransport)?.isNeo == true) {
+            return nil
+        }
+        return activeProfile.haptics
     }
 
     private func sendHaptics() {
-        usb.sendHaptics(activeProfile.haptics)
-        ble.sendHaptics(activeProfile.haptics)
+        if let config = hapticConfig { active?.sendHaptics(config) }
     }
 }

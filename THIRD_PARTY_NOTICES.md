@@ -1,39 +1,13 @@
 # Third-party notices
 
-TuxBox for macOS is an independent project and does not vendor the projects
-listed below. They are acknowledged because this project derives from or
-integrates with their work.
+This native macOS port derives its protocol, control mappings, profile format,
+haptic packet layout and event behavior from
+[TuxBox](https://github.com/AndyCappDev/tuxbox) by Scott Bowman (AndyCappDev)
+and contributors.
 
-## TuxBox
+The Elite and Lite diagrams in Sources/TuxBoxApp/Resources are copied from
+the upstream GUI assets. The original MIT copyright and license text are
+included in [LICENSE](LICENSE).
 
-- Project: [AndyCappDev/tuxbox](https://github.com/AndyCappDev/tuxbox)
-- Author: Scott Bowman (AndyCappDev)
-- License: MIT
-
-The upstream TuxBox project provided the TourBox protocol research,
-configuration model, Linux implementation, and community foundation used by
-this native macOS implementation. Its copyright notice is retained in the
-root [LICENSE](LICENSE).
-
-## Karabiner
-
-- Projects:
-  [Karabiner-DriverKit-VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
-  and [Karabiner-Elements](https://github.com/pqrs-org/Karabiner-Elements)
-- Maintainer: Fumihiko Takayama and pqrs.org contributors
-- License: Unlicense
-
-TuxBox uses an independently built bridge to communicate with the root-only
-Karabiner VirtualHIDDevice service. Karabiner is a runtime prerequisite; its
-source and binaries are not redistributed by this repository.
-
-The Karabiner VirtualHIDDevice project is free and unencumbered software
-released into the public domain under the Unlicense. See the upstream
-[LICENSE.md](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/blob/main/LICENSE.md)
-for the complete terms.
-
-## Trademarks
-
-TourBox is a trademark of TourBox Tech Inc. Karabiner is a project of pqrs.org.
-All product and project names are used only to identify compatibility. No
-affiliation, sponsorship, or endorsement is implied.
+TourBox is a trademark of TourBox Tech Inc. This independent project uses
+the name to identify compatible hardware. No endorsement is implied.

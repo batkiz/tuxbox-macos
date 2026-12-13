@@ -140,6 +140,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
     public var doublePressActions: [Control: String] = [:]
     public var doublePressComments: [Control: String] = [:]
     public var onReleaseControls: Set<Control> = []
+    public var onReleaseDisabled: Set<Control> = []
     public var haptics = HapticConfig()
 
     public init(name: String) {
@@ -172,10 +173,59 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+/// Layout selection follows upstream's elite/lite configuration values.
+/// USB IDs identify candidates, not a unique physical layout.
+public enum ControllerModel: String, CaseIterable, Sendable {
+    case elite, lite
+
+    public init(configValue: String?) {
+        self = Self(rawValue: configValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") ?? .elite
+    }
+
+    public var controls: [Control] {
+        switch self {
+        case .elite: return Control.allCases
+        case .lite:
+            return [
+                .top, .tall, .short, .c1, .c2, .tour,
+                .scrollUp, .scrollDown, .scrollClick, .knobCW, .knobCCW, .knobClick
+            ]
+        }
+    }
+
+    public func modifiers(in profile: Profile) -> [Control] {
+        controls.filter { profile.modifierButtons.contains($0) }
+    }
+}
+
+public enum ConnectionMode: String, CaseIterable, Sendable {
+    case auto, usb, ble
+
+    public init(configValue: String?) {
+        self = Self(rawValue: configValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") ?? .auto
+    }
+}
+
+public enum ControlKey: String, CaseIterable, Sendable {
+    case left, right, capslock
+
+    var action: String {
+        switch self {
+        case .left: "KEY_LEFTCTRL"
+        case .right: "KEY_RIGHTCTRL"
+        case .capslock: "KEY_CAPSLOCK"
+        }
+    }
+}
+
 public struct DeviceSettings: Equatable, Sendable {
+    public var controllerModel: ControllerModel = .elite
+    public var connection: ConnectionMode = .auto
     public var usbPort: String?
     public var modifierDelayMS = 0
     public var forceHaptics = false
+    public var controlKey: ControlKey = .left
+    public var windowPollInterval: TimeInterval = 0.2
 
     public init() {}
 }
@@ -185,6 +235,20 @@ public struct Configuration: Equatable, Sendable {
     public var profiles: [Profile] = []
 
     public init() {}
+
+    public func profile(for window: WindowInfo) -> Profile {
+        profiles.first { $0.name != "default" && $0.matches(window) } ?? defaultProfile
+    }
+
+    public func conflicts(with profile: Profile) -> [String] {
+        guard profile.enabled, profile.name != "default" else { return [] }
+        return profiles.filter {
+            $0.name != profile.name && $0.name != "default" && $0.enabled
+                && ((!profile.appID.isEmpty && $0.appID.lowercased() == profile.appID.lowercased())
+                    || (!profile.windowClass.isEmpty && $0.windowClass.lowercased() == profile.windowClass.lowercased())
+                    || (!profile.windowTitle.isEmpty && $0.windowTitle.lowercased() == profile.windowTitle.lowercased()))
+        }.map(\.name)
+    }
 
     public var defaultProfile: Profile {
         profiles.first(where: { $0.name == "default" }) ?? Profile(name: "default")

@@ -2,169 +2,126 @@
 
 [简体中文](README.zh-CN.md)
 
-A native macOS driver and configuration app for TourBox controllers, written in
-Swift and SwiftUI.
-
-TuxBox for macOS connects over USB serial or Bluetooth LE, switches profiles
-with the foreground application, and sends keyboard, consumer, mouse, and
-scroll reports through Karabiner VirtualHIDDevice.
-
-> [!IMPORTANT]
-> This is an independent community project. It is not affiliated with,
-> endorsed by, or supported by TourBox Tech Inc. or the Karabiner project.
-
-## Features
-
-- Automatic USB serial and Bluetooth LE connection
-- Keyboard shortcuts, held modifiers, mouse buttons, scrolling, and media keys
-- Regular, double-press, release, and modifier-combination actions
-- Per-application profiles selected by bundle identifier or app name
-- Configurable haptics for the knob, scroll wheel, and dial
-- Native SwiftUI configuration app with English and Simplified Chinese
-- Login-time driver startup through a per-user LaunchAgent
-- Compatibility with the upstream TuxBox configuration directory:
-  `~/.config/tuxbox`
-
-## Architecture
-
-| Component | Responsibility | Privilege |
-| --- | --- | --- |
-| `TuxBoxApp` | SwiftUI profile editor and driver controls | Current user |
-| `TuxBoxDriver` | Device transport, profiles, haptics, and event state | Current user |
-| `TuxBoxVirtualHIDHelper` | Validates fixed-size reports and forwards them to Karabiner | root |
-| Karabiner VirtualHIDDevice | Presents virtual keyboard and pointing devices to macOS | External dependency |
-
-The helper accepts local connections only from the user selected at
-installation time. It does not accept arbitrary commands: the protocol is
-limited to keyboard, consumer, pointing, and readiness reports.
-
-## Requirements
-
-- macOS 13 Ventura or later
-- Xcode 16.3 or later, including Command Line Tools
-- An installed and activated
-  [Karabiner VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
-- A compatible TourBox controller
-
-Installing Karabiner-Elements is the easiest way to obtain and activate the
-VirtualHIDDevice dependency. TuxBox does **not** download, install, activate, or
-update Karabiner.
-
-There are no prebuilt or notarized releases yet. The scripts below build the
-apps locally and apply an ad-hoc signature.
+Control Mac applications with a TourBox. This native port of
+[TuxBox](https://github.com/AndyCappDev/tuxbox) runs as a single AppKit menu bar
+app. Closing its configuration window keeps the service running. Core Graphics
+and AppKit post input in the signed-in user's session. No privileged helper or
+third-party driver is required.
 
 ## Install
 
-Clone this repository, then install the user applications and LaunchAgent:
+Requires macOS 13 or later and Xcode 16.3 or later to build.
+
+1. Quit other TourBox drivers. If upgrading from the older multi-process
+   macOS port, use its uninstall script first to retire the old background services.
+2. Run `./Scripts/install.sh` to build and open `~/Applications/TuxBox.app`.
+   To build only, run `./Scripts/build-apps.sh`. The result is `dist/TuxBox.app`.
+3. Select **Allow Accessibility** and enable TuxBox under **System Settings →
+   Privacy & Security → Accessibility**. Allow Bluetooth if using wireless mode.
+   A rebuild may require granting access again.
+4. Use **Launch at login** in the menu bar for automatic startup. The same
+   menu offers Start, Stop, Restart, Reload Profiles and Quit. Quitting
+   releases held inputs and stops the service.
+
+Local builds are ad-hoc signed and have not been notarized. To uninstall,
+disable Launch at login, quit TuxBox and run `./Scripts/uninstall.sh`.
+Profiles and backups remain on disk.
+
+## Map controls
+
+- Choose the 20-control Elite / Elite Plus / Neo layout or the 12-control Lite
+  layout in **Device settings**. Hidden bindings survive layout changes.
+- While the configuration window is focused, press or rotate a control to
+  select it, or use the table. Record a shortcut, insert a mouse or media
+  action, or edit the raw binding. Save with ⌘S and switch apps to test.
+- Select **Use as modifier**, set a base action and pick a second control
+  under **Modifier combinations**. The second control's trigger menu also
+  lists the available combinations. Each rotary tick fires once.
+- A first press fires immediately. With **Trigger on release**, the first
+  release fires the action and starts the double-press window. A second press
+  within that window fires the double action. Using a modifier in a chord
+  cancels its pending base action.
+- **Profile settings** controls the double-press window, modifier delay and
+  haptic defaults. Rotary controls and their modifier combinations can each
+  override strength and speed. Haptic writes are suppressed for Lite and
+  USB devices identified as Neo unless forced in device settings.
+
+## Profiles
+
+The always-enabled `default` profile handles unmatched applications. To set
+up app switching, create or duplicate a profile, click **Capture window in 3 s**
+and switch to the target app. Bundle ID and app name match exactly. Window
+title matches a substring. All comparisons ignore case. **Any matching field
+activates a profile.** Clear the app fields for title-only matching. The first
+enabled match in alphabetical order wins. Title polling runs only when a
+title rule is enabled. Some applications do not expose their window titles.
+
+Import and export individual `.profile` files. Rename or replace conflicting
+imports. [Examples](Examples/) contains starter profiles adapted for VS Code,
+Firefox, GIMP and Krita. Check application names and shortcuts on your Mac.
+Imported Control bindings stay Control. Use `KEY_LEFTMETA` for Command.
+
+TuxBox creates `~/.config/tuxbox/profiles/default.profile` on first use.
+Writes are atomic. The last five versions of each overwritten or deleted file
+are retained under `~/.config/tuxbox/backups/`. This version uses upstream's
+individual profile format. There is no migration of legacy combined files
+or private fields from the previous macOS implementation.
+
+## Connection and settings
+
+Edit `~/.config/tuxbox/config.conf` or use Device settings.
+
+```ini
+[device]
+controller_model = elite
+connection = auto
+# usb_port = /dev/cu.usbmodem1234
+ctrl_key = left
+modifier_delay = 0
+window_poll_interval = 0.2
+force_haptics = false
+```
+
+- `auto` prefers USB, falls back to Bluetooth LE and switches back when a
+  cable appears. `usb` never scans Bluetooth. `ble` skips serial discovery.
+  BLE scans last 10 seconds. Failed attempts back off from 5 to 60 seconds.
+- IOKit filters USB devices by `c251:2005`, `2e3c:5740` or a manufacturer
+  containing TourBox. The shared ID `cafe:4001` requires that manufacturer.
+  Auto-discovered ports must respond with at least 20 bytes to the unlock
+  command. An explicit port bypasses those checks.
+- `ctrl_key` accepts `left`, `right` and `capslock`. Modifier delay is in
+  milliseconds. Mouse chords have a minimum delay of 15 ms.
+- `REL_DIAL` uses horizontal scrolling. `KEY_STOPCD` sends ⌘. where the
+  receiving application supports Stop. Some system shortcuts, media keys
+  and apps requiring hardware input may not respond to synthetic events.
+
+To run from Terminal, choose one of the following commands. The mutually
+exclusive `--usb` and `--ble` flags override the configured mode. Profiles
+are read from a `profiles/` directory next to the specified configuration.
+Verbose mode logs triggered mappings.
 
 ```sh
-./Scripts/install.sh
+dist/TuxBox.app/Contents/MacOS/TuxBoxApp --background --usb -v
+dist/TuxBox.app/Contents/MacOS/TuxBoxApp --ble --config /path/to/config.conf
 ```
 
-Install the narrow VirtualHID bridge:
-
-```sh
-./Scripts/install-virtualhid-helper.sh
-```
-
-The second command explains the privileged component and asks for confirmation
-before invoking `sudo`. It installs:
-
-- `TuxBox.app` and `TuxBox Driver.app` under `~/Applications`
-- `com.tuxbox.driver.plist` under `~/Library/LaunchAgents`
-- `TuxBoxVirtualHIDHelper` under `/Library/Application Support/TuxBox`
-- `com.tuxbox.virtualhid.plist` under `/Library/LaunchDaemons`
-
-Allow Bluetooth access for TuxBox Driver when macOS asks. Input mappings are
-available when Settings reports **Karabiner VirtualHIDDevice: Ready**.
-
-## Logs and troubleshooting
-
-Driver and helper logs are stored separately:
-
-```sh
-tail -f "$HOME/Library/Application Support/TuxBox/driver.log"
-sudo tail -f "/Library/Logs/TuxBox/virtualhid.log"
-```
-
-If mappings do not produce events:
-
-1. Confirm that Karabiner VirtualHIDDevice is activated.
-2. Confirm that both the keyboard and pointing device report ready in the
-   helper log.
-3. Confirm that the GUI and driver use the expected active profile.
-4. Rebuild and reinstall the TuxBox helper after pulling changes that alter its
-   protocol.
-
-The bridge currently targets Karabiner client protocol version 7. A future
-Karabiner protocol change may require a TuxBox update.
-
-## Configuration
-
-TuxBox reads and writes the upstream-compatible files:
-
-```text
-~/.config/tuxbox/config.conf
-~/.config/tuxbox/profiles/*.profile
-```
-
-Saving in the GUI sends `SIGHUP` to the driver, so configuration changes do not
-require a restart.
+After manual edits, use **Reload Profiles** or send `SIGHUP` to the app.
+The editor prompts before discarding unsaved changes.
 
 ## Development
 
 ```sh
-# Validate formatting
-xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
-
-# Run tests
 swift test --disable-sandbox
-
-# Build the app bundles and helper under dist/
+xcrun swift-format lint --recursive Sources Tests Scripts/render-app-icon.swift
 ./Scripts/build-apps.sh
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+`TuxBoxCore` owns USB, CoreBluetooth, window monitoring, the input state
+machine and ordered event delivery. `TuxBoxApp` owns the menu bar, lifecycle
+and AppKit editor. Tests use temporary files, simulated controllers and
+offscreen windows. Verify hardware behavior separately for each model and
+firmware. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks.
 
-## Uninstall
-
-```sh
-./Scripts/uninstall.sh
-```
-
-The uninstall script removes the TuxBox apps, LaunchAgent, LaunchDaemon, helper,
-and socket. It intentionally preserves profiles and Karabiner VirtualHIDDevice.
-
-## Known limitations
-
-- This repository only supports macOS; the upstream Linux project remains the
-  right choice for uinput, systemd, X11, and Wayland.
-- USB discovery currently looks for `/dev/cu.usbmodem*`. A fixed path can be
-  configured with `[device] usb_port`.
-- Foreground profile matching uses bundle identifier and application name.
-  macOS restricts access to window titles from other processes.
-- Compatibility across every TourBox model and firmware combination is not yet
-  guaranteed.
-
-## Acknowledgements
-
-This project exists because of:
-
-- [TuxBox](https://github.com/AndyCappDev/tuxbox), created by
-  [Scott Bowman (AndyCappDev)](https://github.com/AndyCappDev), for the TourBox
-  protocol work, configuration model, Linux driver, and community.
-- [Karabiner-DriverKit-VirtualHIDDevice](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice)
-  and [Karabiner-Elements](https://github.com/pqrs-org/Karabiner-Elements),
-  maintained by [Fumihiko Takayama](https://github.com/tekezo) and contributors,
-  for the reliable virtual HID foundation on macOS.
-
-Thank you to both projects for making this macOS implementation possible.
-Detailed notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## License
-
-TuxBox for macOS is released under the [MIT License](LICENSE). The original
-TuxBox copyright notice is retained in accordance with its license.
-
-TourBox is a trademark of TourBox Tech Inc. Karabiner is a project of pqrs.org.
-Use of their names here identifies compatibility and does not imply endorsement.
+Independent of TourBox Tech Inc. Distributed under the [MIT license](LICENSE).
+Thanks to Scott Bowman and the TuxBox contributors for the protocol and
+controller artwork. See [third-party notices](THIRD_PARTY_NOTICES.md).

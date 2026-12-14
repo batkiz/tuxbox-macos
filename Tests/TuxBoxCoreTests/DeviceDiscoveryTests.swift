@@ -79,6 +79,41 @@ import Testing
         ])
 }
 
+@Test func usbAncestorLookupContinuesPastInterfaceForVendorName() {
+    // AppleUSBACMData exposes idVendor/idProduct without USB Vendor Name; the
+    // manufacturer string lives on the parent IOUSBHostInterface / IOUSBHostDevice.
+    let lite = USBDeviceDiscovery.resolveUSBDevice(
+        path: "/dev/cu.usbmodemTourBox1",
+        ancestors: [
+            .init(),
+            .init(vendorID: 0xcafe, productID: 0x4001),
+            .init(vendorID: 0xcafe, productID: 0x4001, manufacturer: "TourBox Tech Inc."),
+            .init(vendorID: 0xcafe, productID: 0x4001, manufacturer: "TourBox Tech Inc.", isUSBDevice: true)
+        ])
+    #expect(
+        lite
+            == USBSerialDevice(
+                path: "/dev/cu.usbmodemTourBox1", vendorID: 0xcafe, productID: 0x4001,
+                manufacturer: "TourBox Tech Inc."))
+    #expect(lite?.isTourBoxCandidate == true)
+
+    // Never inherit a parent hub's vendor string after reaching the USB device or a different ID.
+    let otherBoard = USBDeviceDiscovery.resolveUSBDevice(
+        path: "/dev/cu.usbmodemOther1",
+        ancestors: [
+            .init(vendorID: 0xcafe, productID: 0x4001),
+            .init(vendorID: 0xcafe, productID: 0x4001, isUSBDevice: true),
+            .init(vendorID: 0x1234, productID: 0x5678, manufacturer: "TourBox Hub", isUSBDevice: true)
+        ])
+    #expect(
+        otherBoard
+            == USBSerialDevice(
+                path: "/dev/cu.usbmodemOther1", vendorID: 0xcafe, productID: 0x4001, manufacturer: ""))
+    #expect(otherBoard?.isTourBoxCandidate == false)
+
+    #expect(USBDeviceDiscovery.resolveUSBDevice(path: "/dev/cu.debug-console", ancestors: [.init()]) == nil)
+}
+
 @MainActor
 @Test func automaticUSBDiscoveryRequiresReplyAndRetriesAfterRestart() async throws {
     var master: Int32 = -1

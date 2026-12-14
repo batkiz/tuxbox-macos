@@ -125,9 +125,42 @@ private final class FakeTransport: TourBoxTransport {
     var state: TransportState = .stopped { didSet { delegate?.transport(self, didChange: state) } }
     var starts = 0
     var hapticSends = 0
+    var sentHaptics: [HapticConfig] = []
     func start() { starts += 1; state = .searching }
     func stop() { state = .stopped }
-    func sendHaptics(_ config: HapticConfig) { hapticSends += 1 }
+    func sendHaptics(_ config: HapticConfig) {
+        hapticSends += 1
+        sentHaptics.append(config)
+    }
+}
+
+@MainActor
+@Test func liteModelSendsDisabledHapticConfigPacketUnlessForced() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ConfigStore(rootURL: root)
+    var profile = Profile(name: "default")
+    profile.haptics.globalStrength = .strong
+    profile.haptics.globalSpeed = .slow
+    try store.save(profile)
+    var settings = DeviceSettings()
+    settings.controllerModel = .lite
+    settings.forceHaptics = false
+    try store.saveDevice(settings)
+
+    let usb = FakeTransport()
+    let ble = FakeTransport()
+    let coordinator = try DriverCoordinator(
+        store: store, emitter: RecordingInputEmitter(), ble: ble, makeUSB: { _ in usb })
+    defer { coordinator.stop() }
+    coordinator.start()
+    usb.state = .connected("/dev/cu.usbmodemTourBox1")
+    #expect(usb.sentHaptics == [HapticConfig()])
+
+    settings.forceHaptics = true
+    try store.saveDevice(settings)
+    try coordinator.reload()
+    #expect(usb.sentHaptics.last == profile.haptics)
 }
 
 private final class TransportRecorder: TourBoxTransportDelegate {

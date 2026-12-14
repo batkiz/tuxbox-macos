@@ -49,8 +49,9 @@ Profiles and backups remain on disk.
   cancels its pending base action.
 - **Profile settings** controls the double-press window, modifier delay and
   haptic defaults. Rotary controls and their modifier combinations can each
-  override strength and speed. Haptic writes are suppressed for Lite and
-  USB devices identified as Neo unless forced in device settings.
+  override strength and speed. Lite and USB devices identified as Neo receive
+  the controller configuration packet with haptics disabled unless forced in
+  device settings.
 
 ## Profiles
 

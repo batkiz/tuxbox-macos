@@ -179,15 +179,17 @@ public final class DriverCoordinator: TourBoxTransportDelegate {
         onChange?()
     }
 
-    private var hapticConfig: HapticConfig? {
+    private var hapticConfig: HapticConfig {
         let device = configuration.device
         if !device.forceHaptics && (device.controllerModel == .lite || (active as? USBTransport)?.isNeo == true) {
-            return nil
+            // TourBox hardware still requires the 94-byte setup packet after
+            // unlock before it begins streaming control bytes.
+            return HapticConfig()
         }
         return activeProfile.haptics
     }
 
     private func sendHaptics() {
-        if let config = hapticConfig { active?.sendHaptics(config) }
+        active?.sendHaptics(hapticConfig)
     }
 }
